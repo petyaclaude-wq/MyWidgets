@@ -9,11 +9,13 @@ import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.RectF
+import android.graphics.Shader
 import android.view.View
 import android.widget.RemoteViews
 import androidx.core.graphics.drawable.toBitmap
@@ -21,14 +23,36 @@ import org.json.JSONObject
 
 object WidgetUpdater {
 
+    /** Первые два слота большие, остальные девять маленькие. */
     private val slots = intArrayOf(
         R.id.i0, R.id.i1, R.id.i2, R.id.i3, R.id.i4, R.id.i5,
-        R.id.i6, R.id.i7, R.id.i8, R.id.i9, R.id.i10, R.id.i11
+        R.id.i6, R.id.i7, R.id.i8, R.id.i9, R.id.i10
     )
 
     fun render(ctx: Context) {
         renderPhoto(ctx)
         renderFolders(ctx)
+    }
+
+    private fun openApp(ctx: Context, id: Int): PendingIntent {
+        val open = Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return PendingIntent.getActivity(
+            ctx, id * 20 + 19, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    private fun sizeDp(ctx: Context, mgr: AppWidgetManager, id: Int): Pair<Int, Int> {
+        val o = mgr.getAppWidgetOptions(id)
+        val land = ctx.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        var w = o.getInt(
+            if (land) AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH else AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0
+        )
+        var h = o.getInt(
+            if (land) AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT else AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0
+        )
+        if (w <= 0) w = 250
+        if (h <= 0) h = 120
+        return w to h
     }
 
     // ---------------- Фото и часы ----------------
@@ -37,30 +61,14 @@ object WidgetUpdater {
         val mgr = AppWidgetManager.getInstance(ctx)
         val ids = mgr.getAppWidgetIds(ComponentName(ctx, MyWidget::class.java))
         if (ids.isEmpty()) return
-
-        var bmp: Bitmap? = null
-        val photo = Store.currentPhoto(ctx)
-        if (photo != null) {
-            val opts = BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.RGB_565 }
-            bmp = BitmapFactory.decodeFile(photo.path, opts)
-        }
         val line = Store.weatherLine(ctx)
 
         for (id in ids) {
             val rv = RemoteViews(ctx.packageName, R.layout.widget)
-            if (bmp != null) rv.setImageViewBitmap(R.id.photo, bmp)
+            val (w, h) = sizeDp(ctx, mgr, id)
+            rv.setImageViewBitmap(R.id.photo, background(ctx, id, w, h, Store.DEF_PHOTO, true))
             rv.setTextViewText(R.id.weather, if (line.isEmpty()) "Погода: открой приложение" else line)
-
-            val col = Store.colorOf(ctx, id, 0xFFFFFFFF.toInt()) or 0xFF000000.toInt()
-            rv.setTextColor(R.id.clock, col)
-            rv.setTextColor(R.id.date, col)
-            rv.setTextColor(R.id.weather, col)
-
-            val i = Intent(ctx, MyWidget::class.java).setAction(MyWidget.ACTION_NEXT)
-            val pi = PendingIntent.getBroadcast(
-                ctx, 0, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-            rv.setOnClickPendingIntent(R.id.root, pi)
+            rv.setOnClickPendingIntent(R.id.root, openApp(ctx, id))
             mgr.updateAppWidget(id, rv)
         }
     }
@@ -75,18 +83,8 @@ object WidgetUpdater {
 
     private fun buildFolder(ctx: Context, mgr: AppWidgetManager, id: Int): RemoteViews {
         val rv = RemoteViews(ctx.packageName, R.layout.folder_widget)
-
-        val o = mgr.getAppWidgetOptions(id)
-        val land = ctx.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-        var wdp = o.getInt(
-            if (land) AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH else AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0
-        )
-        var hdp = o.getInt(
-            if (land) AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT else AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0
-        )
-        if (wdp <= 0) wdp = 250
-        if (hdp <= 0) hdp = 120
-        rv.setImageViewBitmap(R.id.bg, background(ctx, id, wdp, hdp))
+        val (wdp, hdp) = sizeDp(ctx, mgr, id)
+        rv.setImageViewBitmap(R.id.bg, background(ctx, id, wdp, hdp, Store.DEF_FOLDER, false))
 
         val pm = ctx.packageManager
         val apps = Store.apps(ctx, id)
@@ -95,7 +93,7 @@ object WidgetUpdater {
             val pkg = apps.getOrNull(k)
             val intent = if (pkg == null) null else pm.getLaunchIntentForPackage(pkg)
             val icon = if (pkg == null) null else try {
-                pm.getApplicationIcon(pkg).toBitmap(72, 72)
+                pm.getApplicationIcon(pkg).toBitmap(96, 96)
             } catch (_: Exception) {
                 null
             }
@@ -115,20 +113,17 @@ object WidgetUpdater {
             )
         }
         rv.setViewVisibility(R.id.hint, if (shown == 0) View.VISIBLE else View.GONE)
-
-        // тап по фону открывает настройки
-        val open = Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        rv.setOnClickPendingIntent(
-            R.id.root,
-            PendingIntent.getActivity(
-                ctx, id * 20 + 19, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-        )
+        rv.setOnClickPendingIntent(R.id.root, openApp(ctx, id))
         return rv
     }
 
-    /** Скруглённая подложка: картинка (если есть) + цвет сверху. */
-    private fun background(ctx: Context, id: Int, wdp: Int, hdp: Int): Bitmap {
+    // ---------------- Общая скруглённая подложка ----------------
+
+    /**
+     * Картинка виджета (если выбрана) + цвет виджета сверху, всё со скруглёнными углами.
+     * photoMode: для «Фото и часы» — запасной градиент без картинки и затемнение снизу под текст.
+     */
+    private fun background(ctx: Context, id: Int, wdp: Int, hdp: Int, def: Int, photoMode: Boolean): Bitmap {
         val d = ctx.resources.displayMetrics.density
         var w = wdp * d
         var h = hdp * d
@@ -140,10 +135,13 @@ object WidgetUpdater {
 
         val content = Bitmap.createBitmap(wi, hi, Bitmap.Config.ARGB_8888)
         val c = Canvas(content)
+
+        var hasImage = false
         val f = Store.bgFile(ctx, id)
         if (f.exists()) {
             val img = BitmapFactory.decodeFile(f.path)
             if (img != null) {
+                hasImage = true
                 val k = maxOf(wi.toFloat() / img.width, hi.toFloat() / img.height)
                 val m = Matrix().apply {
                     postScale(k, k)
@@ -153,7 +151,27 @@ object WidgetUpdater {
                 img.recycle()
             }
         }
-        c.drawColor(Store.colorOf(ctx, id, Store.DEF_FOLDER))
+        if (photoMode && !hasImage) {
+            val p = Paint().apply {
+                shader = LinearGradient(
+                    0f, 0f, wi.toFloat(), hi.toFloat(),
+                    0xFF3A4A6B.toInt(), 0xFF8E5BA8.toInt(), Shader.TileMode.CLAMP
+                )
+            }
+            c.drawPaint(p)
+        }
+
+        c.drawColor(Store.colorOf(ctx, id, def))
+
+        if (photoMode) {
+            val top = hi * 0.35f
+            val p = Paint().apply {
+                shader = LinearGradient(
+                    0f, top, 0f, hi.toFloat(), 0x00000000, 0xCC000000.toInt(), Shader.TileMode.CLAMP
+                )
+            }
+            c.drawRect(0f, top, wi.toFloat(), hi.toFloat(), p)
+        }
 
         val out = Bitmap.createBitmap(wi, hi, Bitmap.Config.ARGB_8888)
         val oc = Canvas(out)

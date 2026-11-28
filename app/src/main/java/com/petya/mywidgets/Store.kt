@@ -5,6 +5,7 @@ import java.io.File
 
 object Store {
     val DEF_FOLDER: Int = 0xCC2B2F3A.toInt()
+    val DEF_PHOTO: Int = 0x00000000
 
     private fun p(c: Context) = c.getSharedPreferences("mw", Context.MODE_PRIVATE)
 

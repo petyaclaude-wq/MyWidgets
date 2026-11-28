@@ -3,7 +3,7 @@ package com.petya.mywidgets
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.Context
-import android.content.Intent
+import android.os.Bundle
 
 class MyWidget : AppWidgetProvider() {
 
@@ -20,19 +20,13 @@ class MyWidget : AppWidgetProvider() {
         }.start()
     }
 
-    override fun onReceive(context: Context, intent: Intent) {
-        super.onReceive(context, intent)
-        if (intent.action == ACTION_NEXT) {
-            Store.next(context)
-            WidgetUpdater.render(context)
-        }
+    override fun onAppWidgetOptionsChanged(
+        context: Context, manager: AppWidgetManager, id: Int, newOptions: Bundle
+    ) {
+        WidgetUpdater.render(context)
     }
 
     override fun onDeleted(context: Context, ids: IntArray) {
         ids.forEach { Store.clearWidget(context, it) }
-    }
-
-    companion object {
-        const val ACTION_NEXT = "com.petya.mywidgets.NEXT"
     }
 }
