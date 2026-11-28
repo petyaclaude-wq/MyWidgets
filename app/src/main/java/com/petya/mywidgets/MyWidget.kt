@@ -28,6 +28,10 @@ class MyWidget : AppWidgetProvider() {
         }
     }
 
+    override fun onDeleted(context: Context, ids: IntArray) {
+        ids.forEach { Store.clearWidget(context, it) }
+    }
+
     companion object {
         const val ACTION_NEXT = "com.petya.mywidgets.NEXT"
     }
