@@ -21,9 +21,11 @@ import android.os.Looper
 import android.provider.Settings
 import android.text.Editable
 import android.text.TextWatcher
+import android.view.Gravity
 import android.view.View
 import android.widget.Button
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
@@ -185,6 +187,7 @@ class MainActivity : Activity() {
     private fun showColorDialog(title: String, initial: Int, onPick: (Int) -> Unit) {
         var rgb = initial and 0xFFFFFF
         var alpha = Color.alpha(initial).let { if (it == 0) 128 else it }
+        alpha = Math.round(Math.round(alpha * 20f / 255f) * 255f / 20f)
 
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -239,15 +242,15 @@ class MainActivity : Activity() {
 
         val label = TextView(this).apply {
             setPadding(0, dp(10), 0, 0)
-            text = "Непрозрачность: ${alpha * 100 / 255}%"
+            text = "Непрозрачность: ${Math.round(alpha * 20f / 255f) * 5}%"
         }
         val seek = SeekBar(this).apply {
-            max = 100
-            progress = alpha * 100 / 255
+            max = 20
+            progress = Math.round(alpha * 20f / 255f)
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) {
-                    alpha = p * 255 / 100
-                    label.text = "Непрозрачность: $p%"
+                    alpha = Math.round(p * 255f / 20f)
+                    label.text = "Непрозрачность: ${p * 5}%"
                     repaint()
                 }
 
@@ -341,38 +344,127 @@ class MainActivity : Activity() {
 
     // ---------- Приложения в папке ----------
 
+    private fun appLabel(pkg: String): String = try {
+        packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
+    } catch (_: Exception) {
+        pkg
+    }
+
     private fun appsDialog(id: Int) {
+        val sel = Store.apps(this, id).toMutableList()
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+        }
+
+        fun save() = Store.setApps(this, id, sel)
+
+        fun small(t: String, on: Boolean, a: () -> Unit) = Button(this).apply {
+            text = t
+            isEnabled = on
+            minWidth = 0
+            minimumWidth = 0
+            setPadding(0, 0, 0, 0)
+            setOnClickListener { a() }
+        }
+
+        fun redraw() {
+            box.removeAllViews()
+            box.addView(TextView(this).apply {
+                text = "Занято ${sel.size} из 11. Места 1 и 2 большие."
+                textSize = 13f
+                setPadding(0, 0, 0, dp(8))
+            })
+            for (i in sel.indices) {
+                val pkg = sel[i]
+                val line = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(0, dp(4), 0, dp(4))
+                }
+                line.addView(
+                    TextView(this).apply { text = "${i + 1}"; textSize = 16f; gravity = Gravity.CENTER },
+                    LinearLayout.LayoutParams(dp(24), LinearLayout.LayoutParams.WRAP_CONTENT)
+                )
+                val icon = ImageView(this)
+                try {
+                    icon.setImageDrawable(packageManager.getApplicationIcon(pkg))
+                } catch (_: Exception) {
+                }
+                line.addView(icon, LinearLayout.LayoutParams(dp(36), dp(36)).apply {
+                    setMargins(dp(6), 0, dp(8), 0)
+                })
+                line.addView(
+                    TextView(this).apply {
+                        text = appLabel(pkg) + if (i < 2) " · большое" else ""
+                        textSize = 14f
+                        maxLines = 2
+                    },
+                    LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                )
+                line.addView(small("▲", i > 0) {
+                    java.util.Collections.swap(sel, i, i - 1); save(); redraw()
+                }, LinearLayout.LayoutParams(dp(40), dp(40)))
+                line.addView(small("▼", i < sel.size - 1) {
+                    java.util.Collections.swap(sel, i, i + 1); save(); redraw()
+                }, LinearLayout.LayoutParams(dp(40), dp(40)))
+                line.addView(small("✕", true) {
+                    sel.removeAt(i); save(); redraw()
+                }, LinearLayout.LayoutParams(dp(40), dp(40)))
+                box.addView(line)
+            }
+            if (sel.size < 11) {
+                box.addView(btn("+ Добавить приложения") { pickApps(sel) { save(); redraw() } })
+            } else {
+                box.addView(TextView(this).apply {
+                    text = "Папка заполнена. Убери приложение крестиком, чтобы добавить другое."
+                    textSize = 13f
+                    setPadding(0, dp(8), 0, 0)
+                })
+            }
+        }
+
+        redraw()
+        AlertDialog.Builder(this)
+            .setTitle("Приложения в папке")
+            .setView(ScrollView(this).apply { addView(box) })
+            .setPositiveButton("Готово", null)
+            .setOnDismissListener { WidgetUpdater.render(this) }
+            .show()
+    }
+
+    private fun pickApps(sel: MutableList<String>, onDone: () -> Unit) {
         val pm = packageManager
+        val room = 11 - sel.size
         val list = pm.queryIntentActivities(
             Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0
         )
             .map { it.activityInfo.packageName to it.loadLabel(pm).toString() }
-            .filter { it.first != packageName }
+            .filter { it.first != packageName && it.first !in sel }
             .distinctBy { it.first }
             .sortedBy { it.second.lowercase() }
 
-        val sel = Store.apps(this, id).toMutableList()
         val labels = list.map { it.second }.toTypedArray()
-        val checked = BooleanArray(list.size) { list[it].first in sel }
+        val picked = mutableListOf<String>()
 
         AlertDialog.Builder(this)
-            .setTitle("До 11. Первые два будут большими")
-            .setMultiChoiceItems(labels, checked) { dlg, which, isChecked ->
+            .setTitle("Можно добавить ещё $room")
+            .setMultiChoiceItems(labels, BooleanArray(list.size)) { dlg, which, isChecked ->
                 val pkg = list[which].first
                 if (isChecked) {
-                    if (sel.size >= 11) {
+                    if (picked.size >= room) {
                         (dlg as AlertDialog).listView.setItemChecked(which, false)
-                        toast("Максимум 11")
+                        toast("Мест больше нет")
                     } else {
-                        sel.add(pkg)
+                        picked.add(pkg)
                     }
                 } else {
-                    sel.remove(pkg)
+                    picked.remove(pkg)
                 }
             }
-            .setPositiveButton("Готово") { _, _ ->
-                Store.setApps(this, id, sel)
-                WidgetUpdater.render(this)
+            .setPositiveButton("Добавить") { _, _ ->
+                sel.addAll(picked)
+                onDone()
             }
             .setNegativeButton("Отмена", null)
             .show()
