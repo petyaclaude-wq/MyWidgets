@@ -55,7 +55,36 @@ object Store {
     fun bgFile(c: Context, id: Int): File =
         File(File(c.filesDir, "bg").apply { mkdirs() }, "$id.jpg")
 
+    // ---- виджеты из библиотеки ----
+    fun preset(c: Context, id: Int): Pair<Int, Int>? {
+        val t = p(c).getInt("lt_$id", -1)
+        return if (t < 0) null else t to p(c).getInt("lp_$id", 0)
+    }
+
+    fun setPreset(c: Context, id: Int, type: Int, pal: Int) =
+        p(c).edit().putInt("lt_$id", type).putInt("lp_$id", pal).apply()
+
+    fun setPending(c: Context, type: Int, pal: Int) =
+        p(c).edit().putInt("lt_pending", type).putInt("lp_pending", pal).apply()
+
+    fun adoptPending(c: Context, id: Int) {
+        if (preset(c, id) != null) return
+        val t = p(c).getInt("lt_pending", -1)
+        if (t < 0) return
+        setPreset(c, id, t, p(c).getInt("lp_pending", 0))
+        p(c).edit().remove("lt_pending").remove("lp_pending").apply()
+    }
+
+    fun temp(c: Context): String = p(c).getString("temp", "") ?: ""
+
+    fun place(c: Context): String {
+        val city = p(c).getString("city", "") ?: ""
+        val desc = p(c).getString("desc", "") ?: ""
+        return listOf(city, desc).filter { it.isNotBlank() }.joinToString(" · ")
+    }
+
     fun clearWidget(c: Context, id: Int) {
+        p(c).edit().remove("lt_$id").remove("lp_$id").apply()
         p(c).edit().remove("color_$id").remove("apps_$id").apply()
         bgFile(c, id).delete()
     }

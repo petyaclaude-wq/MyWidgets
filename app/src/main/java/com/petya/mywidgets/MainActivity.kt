@@ -5,12 +5,16 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
+import android.content.res.ColorStateList
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Matrix
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
@@ -23,8 +27,10 @@ import android.text.Editable
 import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -34,6 +40,7 @@ import android.widget.Toast
 import androidx.core.content.FileProvider
 import org.json.JSONObject
 import java.io.File
+import java.util.Calendar
 import kotlin.math.max
 
 @Suppress("DEPRECATION", "MissingPermission")
@@ -41,42 +48,65 @@ class MainActivity : Activity() {
 
     private lateinit var statusView: TextView
     private lateinit var listBox: LinearLayout
+    private lateinit var gridBox: LinearLayout
+    private lateinit var bannerText: TextView
+    private lateinit var bannerCancel: Button
+    private lateinit var myScroll: ScrollView
+    private lateinit var libScroll: ScrollView
+    private val tabBtns = mutableListOf<Button>()
+    private val chipBtns = mutableListOf<Button>()
     private var pendingBgId = 0
+    private var libType = 0
+    private var libTarget = 0
+
+    private val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
+    private val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
+    private val BG = 0xFFFEFCE8.toInt()
+    private val INK = 0xFF1F2937.toInt()
+    private val SUB = 0xFF6B7280.toInt()
+    private val TONE = 0xFFFEF08A.toInt()
+    private val TONE2 = 0xFFFDE68A.toInt()
+    private val GLASS = 0xB3FEFCE8.toInt()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.statusBarColor = BG
+        window.navigationBarColor = BG
+        window.decorView.systemUiVisibility =
+            View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
 
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(40), dp(20), dp(20))
+        val frame = FrameLayout(this)
+        frame.addView(BackdropView(this), FrameLayout.LayoutParams(MATCH, MATCH))
+
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val content = FrameLayout(this)
+        myScroll = ScrollView(this).apply { isVerticalScrollBarEnabled = false; addView(buildMyTab()) }
+        libScroll = ScrollView(this).apply { isVerticalScrollBarEnabled = false; addView(buildLibTab()) }
+        content.addView(myScroll)
+        content.addView(libScroll)
+        col.addView(content, LinearLayout.LayoutParams(MATCH, 0, 1f))
+
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            background = shape(GLASS, 30, TONE2)
+            setPadding(dp(6), dp(6), dp(6), dp(6))
         }
-        root.addView(TextView(this).apply { text = "My Widgets"; textSize = 28f })
-        statusView = TextView(this).apply {
-            textSize = 15f
-            setPadding(0, dp(12), 0, dp(16))
+        for ((i, name) in listOf("Мои виджеты", "Библиотека").withIndex()) {
+            val b = Button(this).apply {
+                text = name
+                textSize = 14f
+                setOnClickListener { selectTab(i) }
+            }
+            tabBtns.add(b)
+            bar.addView(b, LinearLayout.LayoutParams(0, dp(44), 1f))
         }
-        root.addView(statusView)
-
-        root.addView(btn("Цвет всех виджетов сразу") { allColorDialog() })
-        root.addView(btn("Определить город и погоду") { requestLocation() })
-        root.addView(btn("Обновить приложение") { checkUpdate() })
-
-        root.addView(TextView(this).apply {
-            text = "Мои виджеты"
-            textSize = 20f
-            setPadding(0, dp(24), 0, dp(4))
-        })
-        listBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        root.addView(listBox)
-
-        root.addView(TextView(this).apply {
-            text = "Как добавить виджет: долгий тап по пустому месту рабочего стола → " +
-                "Виджеты → My Widgets. Потом вернись сюда и настрой."
-            textSize = 13f
-            setPadding(0, dp(16), 0, 0)
+        col.addView(bar, LinearLayout.LayoutParams(MATCH, WRAP).apply {
+            setMargins(dp(16), 0, dp(16), dp(14))
         })
 
-        setContentView(ScrollView(this).apply { addView(root) })
+        frame.addView(col, FrameLayout.LayoutParams(MATCH, MATCH))
+        setContentView(frame)
+        selectTab(0)
     }
 
     override fun onResume() {
@@ -85,14 +115,45 @@ class MainActivity : Activity() {
         rebuildList()
     }
 
-    // ---------- UI helpers ----------
+    // ---------- Стиль ----------
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
+    private fun shape(fill: Int, radiusDp: Int, stroke: Int = 0): GradientDrawable =
+        GradientDrawable().apply {
+            setColor(fill)
+            cornerRadius = dp(radiusDp).toFloat()
+            if (stroke != 0) setStroke(dp(1), stroke)
+        }
+
+    private fun styleBtn(b: Button, fill: Int, stroke: Int, radius: Int = 24) {
+        b.background = RippleDrawable(ColorStateList.valueOf(0x22000000), shape(fill, radius, stroke), null)
+        b.setTextColor(INK)
+        b.isAllCaps = false
+        b.stateListAnimator = null
+    }
+
     private fun btn(t: String, a: () -> Unit) = Button(this).apply {
         text = t
-        isAllCaps = false
+        textSize = 14f
+        styleBtn(this, TONE, TONE2)
         setOnClickListener { a() }
+    }
+
+    private fun card(): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        background = shape(GLASS, 20, TONE2)
+        setPadding(dp(14), dp(12), dp(14), dp(14))
+    }
+
+    private fun lp(w: Int, h: Int, top: Int = 0) =
+        LinearLayout.LayoutParams(w, h).apply { topMargin = dp(top) }
+
+    private fun title(t: String) = TextView(this).apply {
+        text = t
+        textSize = 32f
+        setTextColor(INK)
+        typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
     }
 
     private fun say(msg: String) = runOnUiThread { statusView.text = msg }
@@ -102,7 +163,7 @@ class MainActivity : Activity() {
     private fun refreshStatus() {
         val cur = packageManager.getPackageInfo(packageName, 0).versionCode
         val w = Store.weatherLine(this).ifEmpty { "ещё нет" }
-        say("Сборка: $cur\nПогода: $w")
+        say("Сборка $cur · Погода: $w")
     }
 
     private fun widgetIds(cls: Class<*>): IntArray =
@@ -111,16 +172,65 @@ class MainActivity : Activity() {
     private fun defFor(id: Int): Int =
         if (widgetIds(MyWidget::class.java).contains(id)) Store.DEF_PHOTO else Store.DEF_FOLDER
 
-    // ---------- Список виджетов ----------
+    private fun selectTab(i: Int) {
+        myScroll.visibility = if (i == 0) View.VISIBLE else View.GONE
+        libScroll.visibility = if (i == 1) View.VISIBLE else View.GONE
+        for ((k, b) in tabBtns.withIndex()) {
+            if (k == i) styleBtn(b, TONE, TONE2, 22) else styleBtn(b, 0x00000000, 0, 22)
+        }
+    }
+
+    // ---------- Вкладка «Мои виджеты» ----------
+
+    private fun buildMyTab(): View {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(28), dp(20), dp(20))
+        }
+        box.addView(title("My Widgets"))
+        statusView = TextView(this).apply {
+            textSize = 13f
+            setTextColor(SUB)
+            setPadding(0, dp(4), 0, dp(16))
+        }
+        box.addView(statusView)
+
+        val c = card()
+        c.addView(btn("Цвет всех виджетов сразу") { allColorDialog() })
+        c.addView(btn("Определить город и погоду") { requestLocation() }, lp(MATCH, WRAP, 8))
+        c.addView(btn("Обновить приложение") { checkUpdate() }, lp(MATCH, WRAP, 8))
+        box.addView(c)
+
+        box.addView(TextView(this).apply {
+            text = "Мои виджеты"
+            textSize = 13f
+            setTextColor(SUB)
+            setPadding(dp(4), dp(20), 0, dp(6))
+        })
+        listBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        box.addView(listBox)
+
+        box.addView(TextView(this).apply {
+            text = "Добавить виджет: долгий тап по рабочему столу → Виджеты → My Widgets. " +
+                "Потом вернись сюда и настрой. Готовые стили ищи во вкладке «Библиотека»."
+            textSize = 12f
+            setTextColor(SUB)
+            setPadding(dp(4), dp(14), dp(4), 0)
+        })
+        return box
+    }
 
     private fun rebuildList() {
         listBox.removeAllViews()
         val folders = widgetIds(FolderWidget::class.java)
         val photos = widgetIds(MyWidget::class.java)
-        if (folders.isEmpty() && photos.isEmpty()) {
+        val libs = widgetIds(LibraryWidget::class.java)
+        if (folders.isEmpty() && photos.isEmpty() && libs.isEmpty()) {
             listBox.addView(TextView(this).apply {
                 text = "Виджетов на рабочем столе пока нет."
                 textSize = 14f
+                setTextColor(INK)
+                setPadding(dp(4), 0, 0, 0)
             })
             return
         }
@@ -133,7 +243,8 @@ class MainActivity : Activity() {
                         "Фото" to { bgDialog(id) },
                         "Приложения" to { appsDialog(id) }
                     )
-                )
+                ),
+                lp(MATCH, WRAP, 10)
             )
         }
         for (id in photos) {
@@ -144,26 +255,183 @@ class MainActivity : Activity() {
                         "Цвет" to { colorDialog(id) },
                         "Фото" to { bgDialog(id) }
                     )
-                )
+                ),
+                lp(MATCH, WRAP, 10)
+            )
+        }
+        for (id in libs) {
+            listBox.addView(
+                row(
+                    "Из библиотеки #$id",
+                    listOf<Pair<String, () -> Unit>>(
+                        "Сменить стиль" to {
+                            libTarget = id
+                            libType = Store.preset(this, id)?.first ?: 0
+                            styleChips()
+                            updateBanner()
+                            rebuildGrid()
+                            selectTab(1)
+                        }
+                    )
+                ),
+                lp(MATCH, WRAP, 10)
             )
         }
     }
 
     private fun row(title: String, acts: List<Pair<String, () -> Unit>>): LinearLayout {
+        val c = card()
+        c.addView(TextView(this).apply { text = title; textSize = 15f; setTextColor(INK) })
+        val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        for ((i, pr) in acts.withIndex()) {
+            val b = Button(this).apply {
+                text = pr.first
+                textSize = 12f
+                styleBtn(this, TONE, TONE2, 20)
+                setOnClickListener { pr.second() }
+            }
+            line.addView(b, LinearLayout.LayoutParams(0, dp(42), 1f).apply {
+                if (i > 0) leftMargin = dp(6)
+            })
+        }
+        c.addView(line, lp(MATCH, WRAP, 10))
+        return c
+    }
+
+    // ---------- Вкладка «Библиотека» ----------
+
+    private fun buildLibTab(): View {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(10), 0, dp(4))
+            setPadding(dp(20), dp(28), dp(20), dp(20))
         }
-        box.addView(TextView(this).apply { text = title; textSize = 16f })
-        val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        for ((t, a) in acts) {
-            line.addView(
-                btn(t, a).apply { textSize = 12f },
-                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-            )
+        box.addView(title("Библиотека"))
+        box.addView(TextView(this).apply {
+            text = "${Library.types.size * Library.palettes.size} стилей: тип виджета × цвет"
+            textSize = 13f
+            setTextColor(SUB)
+            setPadding(0, dp(4), 0, dp(14))
+        })
+
+        val chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        for ((i, name) in Library.types.withIndex()) {
+            val b = Button(this).apply {
+                text = name
+                textSize = 11f
+                maxLines = 1
+                setPadding(0, 0, 0, 0)
+                setOnClickListener { libType = i; styleChips(); rebuildGrid() }
+            }
+            chipBtns.add(b)
+            chips.addView(b, LinearLayout.LayoutParams(0, dp(40), 1f).apply {
+                if (i > 0) leftMargin = dp(6)
+            })
         }
-        box.addView(line)
+        box.addView(chips)
+        styleChips()
+
+        val banner = card()
+        bannerText = TextView(this).apply { textSize = 13f; setTextColor(INK) }
+        bannerCancel = Button(this).apply {
+            text = "Отмена"
+            textSize = 12f
+            styleBtn(this, TONE, TONE2, 20)
+            setOnClickListener { libTarget = 0; updateBanner() }
+        }
+        banner.addView(bannerText)
+        banner.addView(bannerCancel, lp(WRAP, dp(38), 8))
+        box.addView(banner, lp(MATCH, WRAP, 12))
+
+        gridBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        box.addView(gridBox, lp(MATCH, WRAP, 12))
+        updateBanner()
+        rebuildGrid()
         return box
+    }
+
+    private fun styleChips() {
+        for ((i, b) in chipBtns.withIndex()) {
+            if (i == libType) styleBtn(b, TONE, TONE2, 20) else styleBtn(b, 0x00000000, TONE2, 20)
+        }
+    }
+
+    private fun updateBanner() {
+        if (libTarget == 0) {
+            bannerText.text = "Нажми на плитку, и виджет появится на рабочем столе (лаунчер попросит подтвердить)."
+            bannerCancel.visibility = View.GONE
+        } else {
+            bannerText.text = "Стиль для виджета #$libTarget: нажми на плитку."
+            bannerCancel.visibility = View.VISIBLE
+        }
+    }
+
+    private fun rebuildGrid() {
+        gridBox.removeAllViews()
+        val pals = Library.palettes
+        val gap = dp(8)
+        val tw = (resources.displayMetrics.widthPixels - dp(40) - gap * 2) / 3
+        val th = (tw * 0.85f).toInt()
+        var i = 0
+        while (i < pals.size) {
+            val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            for (k in 0 until 3) {
+                val idx = i + k
+                val v: View = if (idx < pals.size) tile(libType, idx) else View(this)
+                line.addView(v, LinearLayout.LayoutParams(tw, th).apply { if (k < 2) rightMargin = gap })
+            }
+            gridBox.addView(line, lp(MATCH, WRAP).apply { bottomMargin = gap })
+            i += 3
+        }
+    }
+
+    private fun tile(type: Int, idx: Int): View {
+        val pal = Library.palettes[idx]
+        val f = FrameLayout(this).apply {
+            background = shape(pal.bg, 16, 0x22000000)
+            setOnClickListener { onPreset(type, idx) }
+        }
+        val (big, small) = when (type) {
+            1 -> "+5°" to "Город · ясно"
+            2 -> Calendar.getInstance().get(Calendar.DAY_OF_MONTH).toString() to "среда"
+            3 -> "12:30" to "+5° ясно"
+            else -> "12:30" to "ср, 2 дек"
+        }
+        val inner = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+        }
+        inner.addView(TextView(this).apply {
+            text = big
+            textSize = 24f
+            setTextColor(pal.fg)
+            typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
+        })
+        inner.addView(TextView(this).apply {
+            text = small
+            textSize = 10f
+            setTextColor(pal.fg)
+        })
+        f.addView(inner, FrameLayout.LayoutParams(MATCH, MATCH))
+        return f
+    }
+
+    private fun onPreset(type: Int, pal: Int) {
+        if (libTarget != 0) {
+            Store.setPreset(this, libTarget, type, pal)
+            WidgetUpdater.render(this)
+            libTarget = 0
+            updateBanner()
+            toast("Стиль применён")
+            selectTab(0)
+            return
+        }
+        Store.setPending(this, type, pal)
+        val mgr = AppWidgetManager.getInstance(this)
+        if (mgr.isRequestPinAppWidgetSupported) {
+            mgr.requestPinAppWidget(ComponentName(this, LibraryWidget::class.java), null, null)
+        } else {
+            toast("Лаунчер не умеет сам. Добавь виджет «Из библиотеки» вручную, стиль подхватится")
+        }
     }
 
     // ---------- Цвет виджета ----------

@@ -32,6 +32,7 @@ object WidgetUpdater {
     fun render(ctx: Context) {
         renderPhoto(ctx)
         renderFolders(ctx)
+        renderLibrary(ctx)
     }
 
     private fun openApp(ctx: Context, id: Int): PendingIntent {
@@ -115,6 +116,61 @@ object WidgetUpdater {
         rv.setViewVisibility(R.id.hint, if (shown == 0) View.VISIBLE else View.GONE)
         rv.setOnClickPendingIntent(R.id.root, openApp(ctx, id))
         return rv
+    }
+
+    // ---------------- Виджеты из библиотеки ----------------
+
+    private val libViews = intArrayOf(
+        R.id.lib_time, R.id.lib_daynum, R.id.lib_temp, R.id.lib_date, R.id.lib_date2, R.id.lib_line
+    )
+
+    fun renderLibrary(ctx: Context) {
+        val mgr = AppWidgetManager.getInstance(ctx)
+        val ids = mgr.getAppWidgetIds(ComponentName(ctx, LibraryWidget::class.java))
+        if (ids.isEmpty()) return
+        val temp = Store.temp(ctx)
+        val place = Store.place(ctx)
+        val line = Store.weatherLine(ctx)
+
+        for (id in ids) {
+            val (type, pi) = Store.preset(ctx, id) ?: (0 to 0)
+            val pal = Library.palettes[pi.coerceIn(0, Library.palettes.size - 1)]
+            val rv = RemoteViews(ctx.packageName, R.layout.lib_widget)
+            val (w, h) = sizeDp(ctx, mgr, id)
+            rv.setImageViewBitmap(R.id.lib_bg, rounded(ctx, w, h, pal.bg))
+
+            val show = when (type) {
+                1 -> intArrayOf(R.id.lib_temp, R.id.lib_line)
+                2 -> intArrayOf(R.id.lib_daynum, R.id.lib_date2)
+                3 -> intArrayOf(R.id.lib_time, R.id.lib_line)
+                else -> intArrayOf(R.id.lib_time, R.id.lib_date)
+            }
+            for (v in libViews) {
+                rv.setViewVisibility(v, if (v in show) View.VISIBLE else View.GONE)
+                rv.setTextColor(v, pal.fg)
+            }
+            rv.setTextViewText(R.id.lib_temp, if (temp.isEmpty()) "--" else temp)
+            val text = if (type == 1) place else line
+            rv.setTextViewText(R.id.lib_line, if (text.isEmpty()) "Погода: открой приложение" else text)
+            rv.setOnClickPendingIntent(R.id.lib_root, openApp(ctx, id))
+            mgr.updateAppWidget(id, rv)
+        }
+    }
+
+    private fun rounded(ctx: Context, wdp: Int, hdp: Int, color: Int): Bitmap {
+        val d = ctx.resources.displayMetrics.density
+        var w = wdp * d
+        var h = hdp * d
+        val s = minOf(1f, 420f / maxOf(w, h))
+        w *= s
+        h *= s
+        val wi = w.toInt().coerceAtLeast(2)
+        val hi = h.toInt().coerceAtLeast(2)
+        val bmp = Bitmap.createBitmap(wi, hi, Bitmap.Config.ARGB_8888)
+        val r = 22f * d * s
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
+        Canvas(bmp).drawRoundRect(RectF(0f, 0f, wi.toFloat(), hi.toFloat()), r, r, p)
+        return bmp
     }
 
     // ---------------- Общая скруглённая подложка ----------------
