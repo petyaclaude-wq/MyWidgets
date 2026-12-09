@@ -120,132 +120,22 @@ object WidgetUpdater {
 
     // ---------------- Виджеты из библиотеки ----------------
 
-    private val libAll = intArrayOf(
-        R.id.lib_time, R.id.lib_daynum, R.id.lib_temp, R.id.lib_date, R.id.lib_date2, R.id.lib_line,
-        R.id.lib_note, R.id.lib_todo0, R.id.lib_todo1, R.id.lib_todo2, R.id.lib_todo3,
-        R.id.lib_analog_dark, R.id.lib_analog_light
-    )
-    private val libTexts = intArrayOf(
-        R.id.lib_time, R.id.lib_daynum, R.id.lib_temp, R.id.lib_date, R.id.lib_date2, R.id.lib_line,
-        R.id.lib_note, R.id.lib_todo0, R.id.lib_todo1, R.id.lib_todo2, R.id.lib_todo3
-    )
-    private val todoIds = intArrayOf(R.id.lib_todo0, R.id.lib_todo1, R.id.lib_todo2, R.id.lib_todo3)
-
-    private fun libAction(ctx: Context, action: String, id: Int, i: Int): PendingIntent {
-        val intent = Intent(ctx, LibraryWidget::class.java)
-            .setAction(action).putExtra("wid", id).putExtra("i", i)
-        return PendingIntent.getBroadcast(
-            ctx, id * 10 + i, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-    }
-
     fun renderLibrary(ctx: Context) {
         val mgr = AppWidgetManager.getInstance(ctx)
         val ids = mgr.getAppWidgetIds(ComponentName(ctx, LibraryWidget::class.java))
-        if (ids.isEmpty()) return
-        val temp = Store.temp(ctx)
-        val place = Store.place(ctx)
-        val line = Store.weatherLine(ctx)
-        val noWeather = "Погода: открой приложение"
-
         for (id in ids) {
             val pr = Store.preset(ctx, id)
             val type = pr?.type ?: 0
-            val pal = Library.palettes[(pr?.pal ?: 0).coerceIn(0, Library.palettes.size - 1)]
-            val shape = pr?.shape ?: 0
+            val variant = pr?.variant ?: 0
             val rv = RemoteViews(ctx.packageName, R.layout.lib_widget)
             val (w, h) = sizeDp(ctx, mgr, id)
-            rv.setImageViewBitmap(R.id.lib_bg, LibRender.bitmap(ctx, type, shape, pal, w, h))
-
-            val show = mutableListOf<Int>()
-            var click = openApp(ctx, id)
-            when (type) {
-                0 -> show += listOf(R.id.lib_time, R.id.lib_date)
-                1 -> {
-                    show += listOf(R.id.lib_temp, R.id.lib_line)
-                    rv.setTextViewText(R.id.lib_temp, if (temp.isEmpty()) "--" else temp)
-                    rv.setTextViewText(R.id.lib_line, if (place.isEmpty()) noWeather else place)
-                }
-                2 -> show += listOf(R.id.lib_daynum, R.id.lib_date2)
-                3 -> {
-                    show += listOf(R.id.lib_time, R.id.lib_line)
-                    rv.setTextViewText(R.id.lib_line, if (line.isEmpty()) noWeather else line)
-                }
-                Library.T_QUOTE -> {
-                    show += R.id.lib_note
-                    rv.setTextViewText(R.id.lib_note, Library.quote())
-                }
-                Library.T_NEWYEAR -> {
-                    val now = java.util.Calendar.getInstance()
-                    val ny = java.util.Calendar.getInstance().apply {
-                        set(now.get(java.util.Calendar.YEAR) + 1, 0, 1, 0, 0, 0)
-                    }
-                    val days = Math.ceil((ny.timeInMillis - now.timeInMillis) / 86400000.0).toInt()
-                    show += listOf(R.id.lib_temp, R.id.lib_line)
-                    rv.setTextViewText(R.id.lib_temp, "$days")
-                    rv.setTextViewText(
-                        R.id.lib_line, Library.plural(days, "день", "дня", "дней") + " до Нового года"
-                    )
-                }
-                Library.T_DAYS -> {
-                    show += listOf(R.id.lib_temp, R.id.lib_line)
-                    val epoch = Store.long(ctx, "dd_$id", 0L)
-                    if (epoch == 0L) {
-                        rv.setTextViewText(R.id.lib_temp, "?")
-                        rv.setTextViewText(R.id.lib_line, "Выбери дату в приложении")
-                    } else {
-                        val d = java.time.temporal.ChronoUnit.DAYS.between(
-                            java.time.LocalDate.now(), java.time.LocalDate.ofEpochDay(epoch)
-                        ).toInt()
-                        val n = Math.abs(d)
-                        val title = Store.str(ctx, "dt_$id").ifBlank { "события" }
-                        rv.setTextViewText(R.id.lib_temp, "$n")
-                        rv.setTextViewText(
-                            R.id.lib_line,
-                            Library.plural(n, "день", "дня", "дней") +
-                                (if (d >= 0) " до: " else " со дня: ") + title
-                        )
-                    }
-                }
-                Library.T_NOTE -> {
-                    show += R.id.lib_note
-                    val t = Store.str(ctx, "note_$id")
-                    rv.setTextViewText(R.id.lib_note, t.ifBlank { "Напиши заметку в приложении" })
-                }
-                Library.T_TALLY -> {
-                    show += listOf(R.id.lib_temp, R.id.lib_line)
-                    rv.setTextViewText(R.id.lib_temp, "${Store.num(ctx, "tally_$id")}")
-                    rv.setTextViewText(R.id.lib_line, "тапни, чтобы +1")
-                    click = libAction(ctx, LibraryWidget.ACTION_TALLY, id, 0)
-                }
-                Library.T_TODO -> {
-                    val items = Store.todoItems(ctx, id)
-                    val done = Store.num(ctx, "done_$id")
-                    var any = false
-                    for (i in 0 until 4) {
-                        if (items[i].isBlank()) continue
-                        any = true
-                        show += todoIds[i]
-                        rv.setTextViewText(
-                            todoIds[i], (if (((done shr i) and 1) == 1) "☑ " else "☐ ") + items[i]
-                        )
-                        rv.setOnClickPendingIntent(todoIds[i], libAction(ctx, LibraryWidget.ACTION_TODO, id, i))
-                    }
-                    if (!any) {
-                        show += R.id.lib_note
-                        rv.setTextViewText(R.id.lib_note, "Добавь пункты в приложении")
-                    }
-                }
-                Library.T_ANALOG -> {
-                    val lum = (android.graphics.Color.red(pal.fg) * 299 +
-                        android.graphics.Color.green(pal.fg) * 587 +
-                        android.graphics.Color.blue(pal.fg) * 114) / 1000
-                    show += if (lum < 128) R.id.lib_analog_dark else R.id.lib_analog_light
-                }
+            val bmp = try {
+                LibRender.render(ctx, id, type, variant, w, h)
+            } catch (e: Exception) {
+                null
             }
-            for (v in libAll) rv.setViewVisibility(v, if (v in show) View.VISIBLE else View.GONE)
-            for (v in libTexts) rv.setTextColor(v, pal.fg)
-            rv.setOnClickPendingIntent(R.id.lib_root, click)
+            if (bmp != null) rv.setImageViewBitmap(R.id.lib_bg, bmp)
+            rv.setOnClickPendingIntent(R.id.lib_root, openApp(ctx, id))
             mgr.updateAppWidget(id, rv)
         }
     }
@@ -324,15 +214,19 @@ object WidgetUpdater {
         val lat = Store.lat(ctx) ?: return false
         val lon = Store.lon(ctx) ?: return false
 
-        val w = JSONObject(
+        val j = JSONObject(
             Net.get(
                 "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon" +
-                    "&current=temperature_2m,weather_code&timezone=auto"
+                    "&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m" +
+                    "&daily=temperature_2m_max,temperature_2m_min" +
+                    "&hourly=temperature_2m,weather_code&forecast_days=2&timezone=auto&wind_speed_unit=ms"
             )
-        ).getJSONObject("current")
+        )
+        val w = j.getJSONObject("current")
         val t = Math.round(w.getDouble("temperature_2m")).toInt()
+        val code = w.getInt("weather_code")
         val temp = if (t > 0) "+$t°" else "$t°"
-        val desc = describe(w.getInt("weather_code"))
+        val desc = describe(code)
 
         var city = ""
         try {
@@ -347,6 +241,41 @@ object WidgetUpdater {
         }
 
         Store.saveWeather(ctx, city, temp, desc)
+
+        try {
+            val daily = j.getJSONObject("daily")
+            val hi = Math.round(daily.getJSONArray("temperature_2m_max").getDouble(0)).toInt()
+            val lo = Math.round(daily.getJSONArray("temperature_2m_min").getDouble(0)).toInt()
+            val hourly = j.getJSONObject("hourly")
+            val times = hourly.getJSONArray("time")
+            val temps = hourly.getJSONArray("temperature_2m")
+            val codes = hourly.getJSONArray("weather_code")
+            val prefix = w.getString("time").substring(0, 13)
+            var idx = 0
+            for (i in 0 until times.length()) {
+                if (times.getString(i).startsWith(prefix)) { idx = i; break }
+            }
+            val ht = mutableListOf<Int>()
+            val hc = mutableListOf<Int>()
+            var k = idx + 1
+            while (k < times.length() && ht.size < 5) {
+                ht.add(Math.round(temps.getDouble(k)).toInt())
+                hc.add(codes.getInt(k))
+                k++
+            }
+            Store.setNum(ctx, "wt", t)
+            Store.setNum(ctx, "wc", code)
+            Store.setStr(ctx, "wd", desc)
+            Store.setStr(ctx, "wcity", city)
+            Store.setNum(ctx, "whi", hi)
+            Store.setNum(ctx, "wlo", lo)
+            Store.setNum(ctx, "whum", Math.round(w.getDouble("relative_humidity_2m")).toInt())
+            Store.setNum(ctx, "wwind", Math.round(w.getDouble("wind_speed_10m")).toInt())
+            Store.setNum(ctx, "wfeels", Math.round(w.getDouble("apparent_temperature")).toInt())
+            Store.setStr(ctx, "wht", ht.joinToString(","))
+            Store.setStr(ctx, "whc", hc.joinToString(","))
+        } catch (_: Exception) {
+        }
         return true
     }
 

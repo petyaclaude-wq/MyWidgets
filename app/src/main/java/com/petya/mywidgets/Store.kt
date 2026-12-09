@@ -45,6 +45,7 @@ object Store {
     // ---- настройки отдельных виджетов ----
     fun colorOf(c: Context, id: Int, def: Int): Int = p(c).getInt("color_$id", def)
     fun setColor(c: Context, id: Int, color: Int) = p(c).edit().putInt("color_$id", color).apply()
+    fun clearColor(c: Context, id: Int) = p(c).edit().remove("color_$id").apply()
 
     fun apps(c: Context, id: Int): List<String> =
         (p(c).getString("apps_$id", "") ?: "").split(",").filter { it.isNotBlank() }
@@ -56,26 +57,28 @@ object Store {
         File(File(c.filesDir, "bg").apply { mkdirs() }, "$id.jpg")
 
     // ---- виджеты из библиотеки ----
-    class Preset(val type: Int, val pal: Int, val shape: Int)
+    class Preset(val type: Int, val variant: Int)
 
     fun preset(c: Context, id: Int): Preset? {
         val t = p(c).getInt("lt_$id", -1)
-        return if (t < 0) null else Preset(t, p(c).getInt("lp_$id", 0), p(c).getInt("ls_$id", 0))
+        return if (t < 0) null else Preset(t, p(c).getInt("lv_$id", 0))
     }
 
-    fun setPreset(c: Context, id: Int, type: Int, pal: Int, shape: Int) =
-        p(c).edit().putInt("lt_$id", type).putInt("lp_$id", pal).putInt("ls_$id", shape).apply()
+    fun setPreset(c: Context, id: Int, type: Int, variant: Int) =
+        p(c).edit().putInt("lt_$id", type).putInt("lv_$id", variant).apply()
 
-    fun setPending(c: Context, type: Int, pal: Int, shape: Int) =
-        p(c).edit().putInt("lt_pending", type).putInt("lp_pending", pal).putInt("ls_pending", shape).apply()
+    fun setPending(c: Context, type: Int, variant: Int) =
+        p(c).edit().putInt("lt_pending", type).putInt("lv_pending", variant).apply()
 
     fun adoptPending(c: Context, id: Int) {
         if (preset(c, id) != null) return
         val t = p(c).getInt("lt_pending", -1)
         if (t < 0) return
-        setPreset(c, id, t, p(c).getInt("lp_pending", 0), p(c).getInt("ls_pending", 0))
-        p(c).edit().remove("lt_pending").remove("lp_pending").remove("ls_pending").apply()
+        setPreset(c, id, t, p(c).getInt("lv_pending", 0))
+        p(c).edit().remove("lt_pending").remove("lv_pending").apply()
     }
+
+    fun has(c: Context, key: String): Boolean = p(c).contains(key)
 
     // ---- произвольные данные виджетов (заметка, список, счётчики) ----
     fun str(c: Context, key: String, def: String = ""): String = p(c).getString(key, def) ?: def
@@ -100,9 +103,9 @@ object Store {
     }
 
     fun clearWidget(c: Context, id: Int) {
-        p(c).edit().remove("lt_$id").remove("lp_$id").remove("ls_$id").apply()
+        p(c).edit().remove("lt_$id").remove("lv_$id").apply()
         p(c).edit().remove("note_$id").remove("todo_$id").remove("done_$id")
-            .remove("tally_$id").remove("dd_$id").remove("dt_$id").apply()
+            .remove("tally_$id").remove("dd_$id").remove("dt_$id").remove("ds_$id").apply()
         p(c).edit().remove("color_$id").remove("apps_$id").apply()
         bgFile(c, id).delete()
     }

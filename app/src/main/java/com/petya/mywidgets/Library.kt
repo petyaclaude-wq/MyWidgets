@@ -1,78 +1,91 @@
 package com.petya.mywidgets
 
-import android.graphics.Color
-import java.util.Calendar
-
 object Library {
-    class Pal(val bg: Int, val fg: Int)
-
-    // Индексы типов используются в Store, WidgetUpdater и LibRender. Новые типы только в конец.
     val types = listOf(
-        "Часы", "Погода", "Дата", "Часы+погода",
-        "Календарь", "Батарея", "Память", "День", "Год", "Луна", "Неделя",
-        "Цитата", "Новый год", "Счётчик дней", "Заметка", "Счётчик тапов", "Список дел", "Стрелки"
+        "Батарея", "Часы", "Аналоговые", "Погода", "Календарь", "Фото", "Заметка", "Счётчик дней"
     )
+    const val VARIANTS = 10
 
+    const val T_BATTERY = 0
+    const val T_CLOCK = 1
+    const val T_ANALOG = 2
+    const val T_WEATHER = 3
     const val T_CALENDAR = 4
-    const val T_BATTERY = 5
-    const val T_STORAGE = 6
-    const val T_DAY = 7
-    const val T_YEAR = 8
-    const val T_MOON = 9
-    const val T_WEEK = 10
-    const val T_QUOTE = 11
-    const val T_NEWYEAR = 12
-    const val T_DAYS = 13
-    const val T_NOTE = 14
-    const val T_TALLY = 15
-    const val T_TODO = 16
-    const val T_ANALOG = 17
+    const val T_PHOTO = 5
+    const val T_NOTE = 6
+    const val T_DAYS = 7
 
-    val palettes: List<Pal> by lazy { build() }
+    private fun t(bg: Long, fg: Long, ac: Long) = Theme(bg.toInt(), fg.toInt(), ac.toInt())
 
-    private fun hsv(h: Float, s: Float, v: Float, a: Int = 255): Int =
-        Color.HSVToColor(a, floatArrayOf(h, s, v))
-
-    private fun build(): List<Pal> {
-        val dark = 0xFF1F2937.toInt()
-        val white = 0xFFFFFFFF.toInt()
-        val l = mutableListOf<Pal>()
-        l += Pal(0xFFFFFFFF.toInt(), dark)
-        l += Pal(0xFFF3F4F6.toInt(), dark)
-        l += Pal(0xFF374151.toInt(), white)
-        l += Pal(0xFF000000.toInt(), white)
-        l += Pal(0x80FFFFFF.toInt(), dark)
-        l += Pal(0x80000000.toInt(), white)
-        for (i in 0 until 24) l += Pal(hsv(i * 15f, 0.30f, 1f), dark)
-        for (i in 0 until 24) l += Pal(hsv(i * 15f, 0.75f, 0.38f), white)
-        for (i in 0 until 24) l += Pal(hsv(i * 15f, 0.45f, 1f, 0x99), dark)
-        return l
-    }
-
-    private val quotes = listOf(
-        "Терпение и труд всё перетрут.",
-        "Тише едешь, дальше будешь.",
-        "Без труда не вытащишь и рыбку из пруда.",
-        "Глаза боятся, руки делают.",
-        "Вода камень точит.",
-        "Семь раз отмерь, один раз отрежь.",
-        "Лучше поздно, чем никогда.",
-        "Утро вечера мудренее.",
-        "Один в поле не воин.",
-        "Повторение мать учения.",
-        "Дорогу осилит идущий.",
-        "Что посеешь, то и пожнёшь.",
-        "Не откладывай на завтра то, что можно сделать сегодня.",
-        "Начал дело, доводи до конца.",
-        "Под лежачий камень вода не течёт.",
-        "Не боги горшки обжигают.",
-        "Кто рано встаёт, тому бог подаёт.",
-        "Работа не волк, в лес не убежит.",
-        "Аппетит приходит во время еды.",
-        "Куй железо, пока горячо."
+    private val themes: List<List<Theme>> = listOf(
+        // Батарея
+        listOf(
+            t(0xFFF3F4F6, 0xFF1F2937, 0xFF34C759), t(0xFF1F2937, 0xFFF9FAFB, 0xFF34D399),
+            t(0xFFFFFFFF, 0xFF111827, 0xFF3B82F6), t(0xFF111827, 0xFFF9FAFB, 0xFFF59E0B),
+            t(0xFFECFDF5, 0xFF064E3B, 0xFF10B981), t(0xFF0F172A, 0xFFE2E8F0, 0xFF38BDF8),
+            t(0xFFFFF7ED, 0xFF7C2D12, 0xFFF97316), t(0xFF18181B, 0xFFFAFAFA, 0xFFA78BFA),
+            t(0xFFFDF2F8, 0xFF831843, 0xFFEC4899), t(0xFF0B3B5B, 0xFFE0F2FE, 0xFF22D3EE)
+        ),
+        // Часы
+        listOf(
+            t(0xFF1E293B, 0xFFF8FAFC, 0xFF6366F1), t(0xFFFFFFFF, 0xFF111827, 0xFFEF4444),
+            t(0xFF111827, 0xFFF9FAFB, 0xFFFBBF24), t(0xFFEFF6FF, 0xFF1E3A8A, 0xFF3B82F6),
+            t(0xFF1F2937, 0xFFF3F4F6, 0xFF34D399), t(0xFFFEF3C7, 0xFF78350F, 0xFFF59E0B),
+            t(0xFF0F766E, 0xFFF0FDFA, 0xFF99F6E4), t(0xFF27272A, 0xFFFAFAFA, 0xFFF472B6),
+            t(0xFFFCE7F3, 0xFF831843, 0xFFDB2777), t(0xFF312E81, 0xFFEEF2FF, 0xFFA5B4FC)
+        ),
+        // Аналоговые
+        listOf(
+            t(0xFF1C1C1E, 0xFFFFFFFF, 0xFFFF9500), t(0xFFFFFFFF, 0xFF111827, 0xFFEF4444),
+            t(0xFFC7D2FE, 0xFFFFFFFF, 0xFF6366F1), t(0xFFFEF3C7, 0xFF451A03, 0xFFB45309),
+            t(0xFF111827, 0xFFE5E7EB, 0xFF22D3EE), t(0xFFF1F5F9, 0xFF0F172A, 0xFFF97316),
+            t(0xFFF1F5F9, 0xFF0F172A, 0xFF3B82F6), t(0xFF0F172A, 0xFFF1F5F9, 0xFFFB7185),
+            t(0xFF27272A, 0xFFFAFAFA, 0xFF4ADE80), t(0xFFFFFFFF, 0xFF1F2937, 0xFF8B5CF6)
+        ),
+        // Погода
+        listOf(
+            t(0xFF3B82B8, 0xFFFFFFFF, 0xFF1D4ED8), t(0xFF1E3A8A, 0xFFEFF6FF, 0xFF60A5FA),
+            t(0xFF0F172A, 0xFFE2E8F0, 0xFF38BDF8), t(0xFF7DD3FC, 0xFF0C4A6E, 0xFF0284C7),
+            t(0xFFF8FAFC, 0xFF0F172A, 0xFF3B82F6), t(0xFF475569, 0xFFF8FAFC, 0xFFFBBF24),
+            t(0xFFFEF9C3, 0xFF713F12, 0xFFF59E0B), t(0xFF134E4A, 0xFFF0FDFA, 0xFF2DD4BF),
+            t(0xFF312E81, 0xFFEEF2FF, 0xFFFBBF24), t(0xFFFFEDD5, 0xFF7C2D12, 0xFFEA580C)
+        ),
+        // Календарь
+        listOf(
+            t(0xFFFFFFFF, 0xFF111827, 0xFFEF4444), t(0xFFFAFAFA, 0xFF111827, 0xFFF97316),
+            t(0xFF111827, 0xFFF9FAFB, 0xFFEF4444), t(0xFFFFFFFF, 0xFF1F2937, 0xFF3B82F6),
+            t(0xFFFFF1F2, 0xFF1F2937, 0xFFE11D48), t(0xFF1E293B, 0xFFF1F5F9, 0xFF38BDF8),
+            t(0xFFF0FDF4, 0xFF14532D, 0xFF16A34A), t(0xFFFFFFFF, 0xFF111827, 0xFF8B5CF6),
+            t(0xFFFEF3C7, 0xFF451A03, 0xFFD97706), t(0xFF18181B, 0xFFFAFAFA, 0xFFFB923C)
+        ),
+        // Фото
+        listOf(
+            t(0xFFFFFFFF, 0xFF111827, 0xFFEF4444), t(0xFFFAFAFA, 0xFF111827, 0xFFF97316),
+            t(0xFFE0F2FE, 0xFF0C4A6E, 0xFF0284C7), t(0xFFFFFFFF, 0xFF1F2937, 0xFF3B82F6),
+            t(0xFFFFFFFF, 0xFF111827, 0xFFEC4899), t(0xFF1E293B, 0xFFF1F5F9, 0xFF38BDF8),
+            t(0xFF141414, 0xFFFFFFFF, 0xFFFBBF24), t(0xFFFEF3C7, 0xFF451A03, 0xFFD97706),
+            t(0xFFFDF2F8, 0xFF831843, 0xFFDB2777), t(0xFF111827, 0xFFF9FAFB, 0xFF34D399)
+        ),
+        // Заметка
+        listOf(
+            t(0xFFFFFFFF, 0xFF1F2937, 0xFFFACC15), t(0xFFFFFFFF, 0xFF1F2937, 0xFFEF4444),
+            t(0xFFFEF08A, 0xFF422006, 0xFFEAB308), t(0xFF1F2937, 0xFFF3F4F6, 0xFFFACC15),
+            t(0xFFFFFBEB, 0xFF1F2937, 0xFFF59E0B), t(0xFFFFFFFF, 0xFF1F2937, 0xFF3B82F6),
+            t(0xFFDCFCE7, 0xFF14532D, 0xFF16A34A), t(0xFFFCE7F3, 0xFF831843, 0xFFDB2777),
+            t(0xFFFFFFFF, 0xFF1F2937, 0xFFF472B6), t(0xFFEDE9FE, 0xFF3B0764, 0xFF8B5CF6)
+        ),
+        // Счётчик дней
+        listOf(
+            t(0xFFFFFFFF, 0xFF111827, 0xFFEF4444), t(0xFF1F2937, 0xFFF9FAFB, 0xFFF472B6),
+            t(0xFF0F172A, 0xFFE2E8F0, 0xFF38BDF8), t(0xFFEFF6FF, 0xFF1E3A8A, 0xFF3B82F6),
+            t(0xFF18181B, 0xFFFAFAFA, 0xFFFBBF24), t(0xFFFDF2F8, 0xFF831843, 0xFFEC4899),
+            t(0xFFFFF1F2, 0xFF881337, 0xFFE11D48), t(0xFFF0FDF4, 0xFF14532D, 0xFF16A34A),
+            t(0xFF312E81, 0xFFEEF2FF, 0xFFA5B4FC), t(0xFFFEF3C7, 0xFF451A03, 0xFFD97706)
+        )
     )
 
-    fun quote(): String = quotes[Calendar.getInstance().get(Calendar.DAY_OF_YEAR) % quotes.size]
+    fun theme(type: Int, v: Int): Theme =
+        themes[type.coerceIn(0, themes.size - 1)][v.coerceIn(0, VARIANTS - 1)]
 
     fun plural(n: Int, one: String, few: String, many: String): String {
         val a = n % 100

@@ -1,5 +1,7 @@
 package com.petya.mywidgets
 
+import android.app.AlarmManager
+import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.Context
@@ -11,6 +13,7 @@ class LibraryWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         for (id in ids) Store.adoptPending(context, id)
         WidgetUpdater.renderLibrary(context)
+        schedule(context)
         val pending = goAsync()
         Thread {
             try {
@@ -22,20 +25,18 @@ class LibraryWidget : AppWidgetProvider() {
         }.start()
     }
 
+    override fun onEnabled(context: Context) {
+        schedule(context)
+    }
+
+    override fun onDisabled(context: Context) {
+        val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        am.cancel(tickIntent(context))
+    }
+
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
-        val id = intent.getIntExtra("wid", 0)
-        when (intent.action) {
-            ACTION_TALLY -> {
-                Store.setNum(context, "tally_$id", Store.num(context, "tally_$id") + 1)
-                WidgetUpdater.renderLibrary(context)
-            }
-            ACTION_TODO -> {
-                val i = intent.getIntExtra("i", 0)
-                Store.setNum(context, "done_$id", Store.num(context, "done_$id") xor (1 shl i))
-                WidgetUpdater.renderLibrary(context)
-            }
-        }
+        if (intent.action == ACTION_TICK) WidgetUpdater.renderLibrary(context)
     }
 
     override fun onAppWidgetOptionsChanged(
@@ -49,7 +50,20 @@ class LibraryWidget : AppWidgetProvider() {
     }
 
     companion object {
-        const val ACTION_TALLY = "com.petya.mywidgets.TALLY"
-        const val ACTION_TODO = "com.petya.mywidgets.TODO"
+        const val ACTION_TICK = "com.petya.mywidgets.TICK"
+
+        private fun tickIntent(ctx: Context): PendingIntent =
+            PendingIntent.getBroadcast(
+                ctx, 7,
+                Intent(ctx, LibraryWidget::class.java).setAction(ACTION_TICK),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+
+        /** Раз в минуту перерисовываем виджеты, чтобы часы и батарея были свежими. */
+        fun schedule(ctx: Context) {
+            val am = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            val now = System.currentTimeMillis()
+            am.setRepeating(AlarmManager.RTC, now - now % 60000L + 60000L, 60000L, tickIntent(ctx))
+        }
     }
 }
