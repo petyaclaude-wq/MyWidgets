@@ -56,23 +56,39 @@ object Store {
         File(File(c.filesDir, "bg").apply { mkdirs() }, "$id.jpg")
 
     // ---- виджеты из библиотеки ----
-    fun preset(c: Context, id: Int): Pair<Int, Int>? {
+    class Preset(val type: Int, val pal: Int, val shape: Int)
+
+    fun preset(c: Context, id: Int): Preset? {
         val t = p(c).getInt("lt_$id", -1)
-        return if (t < 0) null else t to p(c).getInt("lp_$id", 0)
+        return if (t < 0) null else Preset(t, p(c).getInt("lp_$id", 0), p(c).getInt("ls_$id", 0))
     }
 
-    fun setPreset(c: Context, id: Int, type: Int, pal: Int) =
-        p(c).edit().putInt("lt_$id", type).putInt("lp_$id", pal).apply()
+    fun setPreset(c: Context, id: Int, type: Int, pal: Int, shape: Int) =
+        p(c).edit().putInt("lt_$id", type).putInt("lp_$id", pal).putInt("ls_$id", shape).apply()
 
-    fun setPending(c: Context, type: Int, pal: Int) =
-        p(c).edit().putInt("lt_pending", type).putInt("lp_pending", pal).apply()
+    fun setPending(c: Context, type: Int, pal: Int, shape: Int) =
+        p(c).edit().putInt("lt_pending", type).putInt("lp_pending", pal).putInt("ls_pending", shape).apply()
 
     fun adoptPending(c: Context, id: Int) {
         if (preset(c, id) != null) return
         val t = p(c).getInt("lt_pending", -1)
         if (t < 0) return
-        setPreset(c, id, t, p(c).getInt("lp_pending", 0))
-        p(c).edit().remove("lt_pending").remove("lp_pending").apply()
+        setPreset(c, id, t, p(c).getInt("lp_pending", 0), p(c).getInt("ls_pending", 0))
+        p(c).edit().remove("lt_pending").remove("lp_pending").remove("ls_pending").apply()
+    }
+
+    // ---- произвольные данные виджетов (заметка, список, счётчики) ----
+    fun str(c: Context, key: String, def: String = ""): String = p(c).getString(key, def) ?: def
+    fun setStr(c: Context, key: String, v: String) = p(c).edit().putString(key, v).apply()
+    fun num(c: Context, key: String, def: Int = 0): Int = p(c).getInt(key, def)
+    fun setNum(c: Context, key: String, v: Int) = p(c).edit().putInt(key, v).apply()
+    fun long(c: Context, key: String, def: Long = 0L): Long = p(c).getLong(key, def)
+    fun setLong(c: Context, key: String, v: Long) = p(c).edit().putLong(key, v).apply()
+
+    fun todoItems(c: Context, id: Int): List<String> {
+        val l = str(c, "todo_$id").split("\u0001").toMutableList()
+        while (l.size < 4) l.add("")
+        return l.take(4)
     }
 
     fun temp(c: Context): String = p(c).getString("temp", "") ?: ""
@@ -84,7 +100,9 @@ object Store {
     }
 
     fun clearWidget(c: Context, id: Int) {
-        p(c).edit().remove("lt_$id").remove("lp_$id").apply()
+        p(c).edit().remove("lt_$id").remove("lp_$id").remove("ls_$id").apply()
+        p(c).edit().remove("note_$id").remove("todo_$id").remove("done_$id")
+            .remove("tally_$id").remove("dd_$id").remove("dt_$id").apply()
         p(c).edit().remove("color_$id").remove("apps_$id").apply()
         bgFile(c, id).delete()
     }

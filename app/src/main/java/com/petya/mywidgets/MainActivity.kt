@@ -3,6 +3,7 @@ package com.petya.mywidgets
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.DatePickerDialog
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.res.ColorStateList
@@ -31,6 +32,7 @@ import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -56,7 +58,9 @@ class MainActivity : Activity() {
     private val tabBtns = mutableListOf<Button>()
     private val chipBtns = mutableListOf<Button>()
     private var pendingBgId = 0
+    private val shapeBtns = mutableListOf<Button>()
     private var libType = 0
+    private var libShape = 0
     private var libTarget = 0
 
     private val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
@@ -260,22 +264,29 @@ class MainActivity : Activity() {
             )
         }
         for (id in libs) {
-            listBox.addView(
-                row(
-                    "Из библиотеки #$id",
-                    listOf<Pair<String, () -> Unit>>(
-                        "Сменить стиль" to {
-                            libTarget = id
-                            libType = Store.preset(this, id)?.first ?: 0
-                            styleChips()
-                            updateBanner()
-                            rebuildGrid()
-                            selectTab(1)
-                        }
-                    )
-                ),
-                lp(MATCH, WRAP, 10)
+            val pr = Store.preset(this, id)
+            val type = pr?.type ?: 0
+            val acts = mutableListOf<Pair<String, () -> Unit>>(
+                "Сменить стиль" to {
+                    libTarget = id
+                    libType = type
+                    libShape = pr?.shape ?: 0
+                    styleChips()
+                    updateBanner()
+                    rebuildGrid()
+                    selectTab(1)
+                }
             )
+            when (type) {
+                Library.T_DAYS -> acts.add("Настроить" to { dayDialog(id) })
+                Library.T_NOTE -> acts.add("Настроить" to { noteDialog(id) })
+                Library.T_TODO -> acts.add("Настроить" to { todoDialog(id) })
+                Library.T_TALLY -> acts.add("Сбросить" to {
+                    Store.setNum(this, "tally_$id", 0)
+                    WidgetUpdater.render(this)
+                })
+            }
+            listBox.addView(row("${Library.types[type]} #$id", acts), lp(MATCH, WRAP, 10))
         }
     }
 
@@ -300,34 +311,53 @@ class MainActivity : Activity() {
 
     // ---------- Вкладка «Библиотека» ----------
 
+    private fun label(t: String) = TextView(this).apply {
+        text = t
+        textSize = 12f
+        setTextColor(SUB)
+        setPadding(dp(4), dp(12), 0, dp(6))
+    }
+
+    private fun chipRow(names: List<String>, store: MutableList<Button>, onPick: (Int) -> Unit): View {
+        val sv = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+        val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        for ((i, name) in names.withIndex()) {
+            val b = Button(this).apply {
+                text = name
+                textSize = 12f
+                minWidth = 0
+                minimumWidth = 0
+                setPadding(dp(14), 0, dp(14), 0)
+                setOnClickListener { onPick(i) }
+            }
+            store.add(b)
+            line.addView(b, LinearLayout.LayoutParams(WRAP, dp(38)).apply {
+                if (i > 0) leftMargin = dp(6)
+            })
+        }
+        sv.addView(line)
+        return sv
+    }
+
     private fun buildLibTab(): View {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(28), dp(20), dp(20))
         }
         box.addView(title("Библиотека"))
+        val total = Library.types.size * Shapes.names.size * Library.palettes.size
         box.addView(TextView(this).apply {
-            text = "${Library.types.size * Library.palettes.size} стилей: тип виджета × цвет"
+            text = "$total стилей: ${Library.types.size} типов × ${Shapes.names.size} форм × " +
+                "${Library.palettes.size} цветов"
             textSize = 13f
             setTextColor(SUB)
-            setPadding(0, dp(4), 0, dp(14))
+            setPadding(0, dp(4), 0, dp(6))
         })
 
-        val chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        for ((i, name) in Library.types.withIndex()) {
-            val b = Button(this).apply {
-                text = name
-                textSize = 11f
-                maxLines = 1
-                setPadding(0, 0, 0, 0)
-                setOnClickListener { libType = i; styleChips(); rebuildGrid() }
-            }
-            chipBtns.add(b)
-            chips.addView(b, LinearLayout.LayoutParams(0, dp(40), 1f).apply {
-                if (i > 0) leftMargin = dp(6)
-            })
-        }
-        box.addView(chips)
+        box.addView(label("Тип виджета"))
+        box.addView(chipRow(Library.types, chipBtns) { libType = it; styleChips(); rebuildGrid() })
+        box.addView(label("Форма"))
+        box.addView(chipRow(Shapes.names, shapeBtns) { libShape = it; styleChips(); rebuildGrid() })
         styleChips()
 
         val banner = card()
@@ -340,10 +370,11 @@ class MainActivity : Activity() {
         }
         banner.addView(bannerText)
         banner.addView(bannerCancel, lp(WRAP, dp(38), 8))
-        box.addView(banner, lp(MATCH, WRAP, 12))
+        box.addView(banner, lp(MATCH, WRAP, 14))
 
+        box.addView(label("Цвет"))
         gridBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        box.addView(gridBox, lp(MATCH, WRAP, 12))
+        box.addView(gridBox)
         updateBanner()
         rebuildGrid()
         return box
@@ -351,16 +382,20 @@ class MainActivity : Activity() {
 
     private fun styleChips() {
         for ((i, b) in chipBtns.withIndex()) {
-            if (i == libType) styleBtn(b, TONE, TONE2, 20) else styleBtn(b, 0x00000000, TONE2, 20)
+            if (i == libType) styleBtn(b, TONE, TONE2, 19) else styleBtn(b, 0x00000000, TONE2, 19)
+        }
+        for ((i, b) in shapeBtns.withIndex()) {
+            if (i == libShape) styleBtn(b, TONE, TONE2, 19) else styleBtn(b, 0x00000000, TONE2, 19)
         }
     }
 
     private fun updateBanner() {
         if (libTarget == 0) {
-            bannerText.text = "Нажми на плитку, и виджет появится на рабочем столе (лаунчер попросит подтвердить)."
+            bannerText.text = "Выбери тип, форму и цвет. Нажми на плитку, и виджет появится на рабочем столе " +
+                "(лаунчер попросит подтвердить)."
             bannerCancel.visibility = View.GONE
         } else {
-            bannerText.text = "Стиль для виджета #$libTarget: нажми на плитку."
+            bannerText.text = "Стиль для виджета #$libTarget: выбери тип, форму и нажми на плитку цвета."
             bannerCancel.visibility = View.VISIBLE
         }
     }
@@ -384,31 +419,45 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun sample(type: Int): Pair<String, String> = when (type) {
+        0 -> "12:30" to "ср, 2 дек"
+        1 -> "+5°" to "Город · ясно"
+        2 -> Calendar.getInstance().get(Calendar.DAY_OF_MONTH).toString() to "среда"
+        3 -> "12:30" to "+5° ясно"
+        Library.T_CALENDAR -> "Декабрь" to "Пн Вт Ср"
+        Library.T_BATTERY -> "78%" to "заряд"
+        Library.T_STORAGE -> "42 ГБ" to "свободно"
+        Library.T_DAY -> "64%" to "дня прошло"
+        Library.T_YEAR -> "93%" to "2026 год"
+        Library.T_MOON -> "Луна" to "фаза"
+        Library.T_WEEK -> "Пн Вт Ср" to "неделя"
+        Library.T_QUOTE -> "Цитата" to "дня"
+        Library.T_NEWYEAR -> "22" to "до Нового года"
+        Library.T_DAYS -> "120" to "дней до"
+        Library.T_NOTE -> "Заметка" to "свой текст"
+        Library.T_TALLY -> "7" to "тап +1"
+        Library.T_TODO -> "☐ Дело" to "☑ Готово"
+        else -> "10:10" to "стрелки"
+    }
+
     private fun tile(type: Int, idx: Int): View {
         val pal = Library.palettes[idx]
-        val f = FrameLayout(this).apply {
-            background = shape(pal.bg, 16, 0x22000000)
-            setOnClickListener { onPreset(type, idx) }
-        }
-        val (big, small) = when (type) {
-            1 -> "+5°" to "Город · ясно"
-            2 -> Calendar.getInstance().get(Calendar.DAY_OF_MONTH).toString() to "среда"
-            3 -> "12:30" to "+5° ясно"
-            else -> "12:30" to "ср, 2 дек"
-        }
+        val f = FrameLayout(this).apply { setOnClickListener { onPreset(type, idx) } }
+        f.addView(ShapeTile(this, libShape, pal.bg), FrameLayout.LayoutParams(MATCH, MATCH))
+        val (big, small) = sample(type)
         val inner = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
         }
         inner.addView(TextView(this).apply {
             text = big
-            textSize = 24f
+            textSize = 18f
             setTextColor(pal.fg)
             typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
         })
         inner.addView(TextView(this).apply {
             text = small
-            textSize = 10f
+            textSize = 9f
             setTextColor(pal.fg)
         })
         f.addView(inner, FrameLayout.LayoutParams(MATCH, MATCH))
@@ -417,21 +466,92 @@ class MainActivity : Activity() {
 
     private fun onPreset(type: Int, pal: Int) {
         if (libTarget != 0) {
-            Store.setPreset(this, libTarget, type, pal)
+            Store.setPreset(this, libTarget, type, pal, libShape)
             WidgetUpdater.render(this)
             libTarget = 0
             updateBanner()
             toast("Стиль применён")
             selectTab(0)
+            rebuildList()
             return
         }
-        Store.setPending(this, type, pal)
+        Store.setPending(this, type, pal, libShape)
         val mgr = AppWidgetManager.getInstance(this)
         if (mgr.isRequestPinAppWidgetSupported) {
             mgr.requestPinAppWidget(ComponentName(this, LibraryWidget::class.java), null, null)
         } else {
             toast("Лаунчер не умеет сам. Добавь виджет «Из библиотеки» вручную, стиль подхватится")
         }
+    }
+
+    // ---------- Настройка содержимого виджетов из библиотеки ----------
+
+    private fun padded(v: View): View = LinearLayout(this).apply {
+        setPadding(dp(20), dp(8), dp(20), 0)
+        addView(v, LinearLayout.LayoutParams(MATCH, WRAP))
+    }
+
+    private fun noteDialog(id: Int) {
+        val ctx = this
+        val et = EditText(ctx).apply {
+            setText(Store.str(ctx, "note_$id"))
+            minLines = 3
+            gravity = Gravity.TOP
+        }
+        AlertDialog.Builder(ctx)
+            .setTitle("Заметка")
+            .setView(padded(et))
+            .setPositiveButton("Сохранить") { _, _ ->
+                Store.setStr(ctx, "note_$id", et.text.toString())
+                WidgetUpdater.render(ctx)
+            }
+            .setNegativeButton("Отмена", null)
+            .show()
+    }
+
+    private fun todoDialog(id: Int) {
+        val ctx = this
+        val items = Store.todoItems(ctx, id)
+        val box = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        val ets = (0 until 4).map { i ->
+            EditText(ctx).apply {
+                hint = "Пункт ${i + 1}"
+                setSingleLine()
+                setText(items[i])
+            }.also { box.addView(it) }
+        }
+        AlertDialog.Builder(ctx)
+            .setTitle("Список дел (до 4 пунктов)")
+            .setView(padded(box))
+            .setPositiveButton("Сохранить") { _, _ ->
+                Store.setStr(ctx, "todo_$id", ets.joinToString("\u0001") { it.text.toString().trim() })
+                WidgetUpdater.render(ctx)
+            }
+            .setNegativeButton("Отмена", null)
+            .show()
+    }
+
+    private fun dayDialog(id: Int) {
+        val ctx = this
+        val et = EditText(ctx).apply {
+            hint = "Название, например «Отпуск»"
+            setSingleLine()
+            setText(Store.str(ctx, "dt_$id"))
+        }
+        AlertDialog.Builder(ctx)
+            .setTitle("Счётчик дней")
+            .setView(padded(et))
+            .setPositiveButton("Дальше: дата") { _, _ ->
+                Store.setStr(ctx, "dt_$id", et.text.toString().trim())
+                val epoch = Store.long(ctx, "dd_$id", 0L)
+                val d = if (epoch == 0L) java.time.LocalDate.now() else java.time.LocalDate.ofEpochDay(epoch)
+                DatePickerDialog(ctx, { _, y, m, day ->
+                    Store.setLong(ctx, "dd_$id", java.time.LocalDate.of(y, m + 1, day).toEpochDay())
+                    WidgetUpdater.render(ctx)
+                }, d.year, d.monthValue - 1, d.dayOfMonth).show()
+            }
+            .setNegativeButton("Отмена", null)
+            .show()
     }
 
     // ---------- Цвет виджета ----------
