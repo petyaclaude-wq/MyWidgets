@@ -8,7 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 
-class LibraryWidget : AppWidgetProvider() {
+open class LibraryWidget : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         for (id in ids) Store.adoptPending(context, id)
@@ -30,8 +30,7 @@ class LibraryWidget : AppWidgetProvider() {
     }
 
     override fun onDisabled(context: Context) {
-        val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        am.cancel(tickIntent(context))
+        cancelIfNoTimedWidgets(context)
     }
 
     override fun onAppWidgetOptionsChanged(
@@ -58,5 +57,30 @@ class LibraryWidget : AppWidgetProvider() {
             val now = System.currentTimeMillis()
             am.setRepeating(AlarmManager.RTC, now - now % 60000L + 60000L, 60000L, tickIntent(ctx))
         }
+
+        fun allIds(ctx: Context): IntArray {
+            val manager = AppWidgetManager.getInstance(ctx)
+            val ids = mutableListOf<Int>()
+            ids.addAll(manager.getAppWidgetIds(android.content.ComponentName(ctx, LibraryWidget::class.java)).toList())
+            ids.addAll(manager.getAppWidgetIds(android.content.ComponentName(ctx, LibraryWidgetWide::class.java)).toList())
+            ids.addAll(manager.getAppWidgetIds(android.content.ComponentName(ctx, LibraryWidgetLarge::class.java)).toList())
+            ids.addAll(manager.getAppWidgetIds(android.content.ComponentName(ctx, LibraryWidgetTall::class.java)).toList())
+            return ids.toIntArray()
+        }
+
+        fun cancelIfNoTimedWidgets(ctx: Context) {
+            val manager = AppWidgetManager.getInstance(ctx)
+            val hasLibrary = allIds(ctx).isNotEmpty()
+            val hasPhoto = manager.getAppWidgetIds(android.content.ComponentName(ctx, MyWidget::class.java)).isNotEmpty()
+            if (!hasLibrary && !hasPhoto) {
+                val am = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+                am.cancel(tickIntent(ctx))
+            }
+        }
     }
 }
+
+/** Provider variants expose different initial launcher grid sizes. */
+class LibraryWidgetWide : LibraryWidget()
+class LibraryWidgetLarge : LibraryWidget()
+class LibraryWidgetTall : LibraryWidget()

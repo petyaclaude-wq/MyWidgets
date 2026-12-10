@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RenderEffect
 import android.graphics.Shader
+import android.graphics.RectF
 import android.os.Build
 import android.view.View
 
@@ -17,6 +18,7 @@ class BackdropView(ctx: Context) : View(ctx) {
     private var b2 = 0x99FDE68A.toInt()
     private var b3 = 0x90FEF08A.toInt()
     private var glassOn = false
+    private var glassStrength = 0f
 
     fun set(base: Int, glass: Boolean, t: Float) {
         val hsv = FloatArray(3)
@@ -25,15 +27,16 @@ class BackdropView(ctx: Context) : View(ctx) {
         val h = hsv[0]
         fun col(dh: Float, s: Float, v: Float, a: Int): Int =
             Color.HSVToColor(a, floatArrayOf((h + dh + 360f) % 360f, (s * k).coerceIn(0f, 1f), v))
-        val g = if (glass) t else 0f
+        val g = if (glass) t.coerceIn(0f, 1f) else 0f
         glassOn = glass
+        glassStrength = g
         bg = col(0f, 0.07f, 1f, 255)
-        b1 = col(0f, 0.42f + 0.40f * g, 1f, 0xB3)
-        b2 = col(35f, 0.38f + 0.45f * g, 1f, 0x99)
-        b3 = col(-35f, 0.38f + 0.45f * g, 1f, 0x90)
+        // Strength controls the luminous color and glass reflections, not an ever-growing blur.
+        b1 = col(0f, 0.34f + 0.52f * g, 1f, (0x88 + 0x55 * g).toInt())
+        b2 = col(35f, 0.30f + 0.55f * g, 1f, (0x70 + 0x65 * g).toInt())
+        b3 = col(-35f, 0.30f + 0.55f * g, 1f, (0x68 + 0x60 * g).toInt())
         if (Build.VERSION.SDK_INT >= 31) {
-            val r = 30f + 90f * t
-            setRenderEffect(if (glass) RenderEffect.createBlurEffect(r, r, Shader.TileMode.MIRROR) else null)
+            setRenderEffect(if (glass) RenderEffect.createBlurEffect(14f, 14f, Shader.TileMode.MIRROR) else null)
         }
         invalidate()
     }
@@ -51,6 +54,20 @@ class BackdropView(ctx: Context) : View(ctx) {
         if (glassOn) {
             p.color = b2
             c.drawCircle(w * 0.5f, h * 0.35f, w * 0.28f, p)
+            // Broad soft reflection bands make the material read as glass even at low blur.
+            p.style = Paint.Style.FILL
+            p.shader = android.graphics.LinearGradient(
+                0f, 0f, w, h,
+                intArrayOf(
+                    Color.argb((18 + 52 * glassStrength).toInt(), 255, 255, 255),
+                    Color.argb((4 + 16 * glassStrength).toInt(), 255, 255, 255),
+                    Color.argb((20 + 48 * glassStrength).toInt(), 255, 255, 255)
+                ),
+                floatArrayOf(0f, 0.52f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            c.drawRoundRect(RectF(w * 0.06f, h * 0.04f, w * 0.94f, h * 0.96f), w * 0.08f, w * 0.08f, p)
+            p.shader = null
         }
     }
 }

@@ -33,7 +33,13 @@ object Store {
     fun lon(c: Context): Double? = p(c).getString("lon", null)?.toDoubleOrNull()
 
     fun saveWeather(c: Context, city: String, temp: String, desc: String) =
-        p(c).edit().putString("city", city).putString("temp", temp).putString("desc", desc).apply()
+        p(c).edit().putString("city", city).putString("temp", temp).putString("desc", desc)
+            .putLong("weather_updated_at", System.currentTimeMillis()).apply()
+
+    fun weatherUpdateDue(c: Context, intervalMs: Long = 30L * 60L * 1000L): Boolean {
+        val updated = p(c).getLong("weather_updated_at", 0L)
+        return System.currentTimeMillis() - updated >= intervalMs
+    }
 
     fun weatherLine(c: Context): String {
         val city = p(c).getString("city", null)

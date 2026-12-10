@@ -47,6 +47,11 @@ import android.widget.Toast
 import androidx.core.content.FileProvider
 import org.json.JSONObject
 import java.io.File
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
 import java.util.Calendar
 import kotlin.math.max
 
@@ -74,6 +79,9 @@ class MainActivity : Activity() {
     private var libType = 0
     private var libTarget = 0
     private var currentTab = 0
+
+    private val REQUEST_BACKUP_EXPORT = 4101
+    private val REQUEST_BACKUP_IMPORT = 4102
 
     private val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
     private val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
@@ -178,10 +186,14 @@ class MainActivity : Activity() {
         val white = 0xFFFFFFFF.toInt()
         return GradientDrawable(
             GradientDrawable.Orientation.TL_BR,
-            intArrayOf(alphaOf(white, 0.30f + 0.40f * t), alphaOf(BG, 0.34f - 0.22f * t))
+            intArrayOf(
+                alphaOf(white, 0.18f + 0.52f * t),
+                alphaOf(white, 0.07f + 0.18f * t),
+                alphaOf(BG, 0.24f - 0.12f * t)
+            )
         ).apply {
             cornerRadius = dp(radius + (8 * t).toInt()).toFloat()
-            setStroke(dp(1), alphaOf(white, 0.35f + 0.50f * t))
+            setStroke(dp(1 + (t * 1.2f).toInt()), alphaOf(white, 0.28f + 0.62f * t))
         }
     }
 
@@ -225,16 +237,20 @@ class MainActivity : Activity() {
     private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
 
     private fun refreshStatus() {
-        val cur = packageManager.getPackageInfo(packageName, 0).versionCode
+        val info = packageManager.getPackageInfo(packageName, 0)
+        val version = info.versionName?.takeIf { it.isNotBlank() } ?: "2.0.0"
+        val cur = if (android.os.Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
         val city = Store.str(this, "city")
         cityBtn.text = if (city.isBlank()) "Определить город" else "$city · обновить"
-        say("Сборка $cur")
+        say("My Widgets V$version · сборка $cur")
     }
 
     private fun widgetIds(cls: Class<*>): IntArray =
         AppWidgetManager.getInstance(this).getAppWidgetIds(ComponentName(this, cls))
 
-    private fun isLib(id: Int): Boolean = widgetIds(LibraryWidget::class.java).contains(id)
+    private fun libraryWidgetIds(): IntArray = LibraryWidget.allIds(this)
+
+    private fun isLib(id: Int): Boolean = libraryWidgetIds().contains(id)
 
     private fun defFor(id: Int): Int {
         if (widgetIds(MyWidget::class.java).contains(id)) return Store.DEF_PHOTO
@@ -374,7 +390,7 @@ class MainActivity : Activity() {
             visibility = if (glassOn) View.VISIBLE else View.GONE
         }
         glassLabel = TextView(this).apply {
-            text = "Сила эффекта: $glassPct%"
+            text = "Выраженность стекла: $glassPct%"
             textSize = 13f
             setTextColor(SUB)
             setPadding(0, dp(8), 0, 0)
@@ -386,7 +402,7 @@ class MainActivity : Activity() {
                 override fun onProgressChanged(s: SeekBar?, pr: Int, fromUser: Boolean) {
                     if (!fromUser) return
                     glassPct = pr * 5
-                    glassLabel.text = "Сила эффекта: $glassPct%"
+                    glassLabel.text = "Выраженность стекла: $glassPct%"
                     Store.setNum(this@MainActivity, "ui_glass", glassPct)
                     applyTheme()
                 }
@@ -414,6 +430,21 @@ class MainActivity : Activity() {
         p.addView(label("Виджеты и приложение"))
         p.addView(btn("Цвет всех виджетов сразу") { allColorDialog() })
         p.addView(btn("Обновить приложение") { checkUpdate() }, lp(MATCH, WRAP, 8))
+        p.addView(btn("Создать резервную копию") { createBackupPicker() }, lp(MATCH, WRAP, 8))
+        p.addView(btn("Восстановить резервную копию") {
+            AlertDialog.Builder(this)
+                .setTitle("Восстановить данные?")
+                .setMessage("Текущие настройки будут заменены данными из архива. Сначала сохрани отдельную резервную копию текущего состояния.")
+                .setPositiveButton("Продолжить") { _, _ -> restoreBackupPicker() }
+                .setNegativeButton("Отмена", null)
+                .show()
+        }, lp(MATCH, WRAP, 8))
+        p.addView(TextView(this).apply {
+            text = "Копируются настройки и изображения. Расположение виджетов на рабочем столе Android не переносится."
+            textSize = 12f
+            setTextColor(SUB)
+            setPadding(dp(4), dp(6), dp(4), 0)
+        }, lp(MATCH, WRAP, 4))
         return p
     }
 
@@ -426,7 +457,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        head.addView(title("My Widgets"), LinearLayout.LayoutParams(0, WRAP, 1f))
+        head.addView(title("My Widgets V2.0.0").apply { textSize = 24f }, LinearLayout.LayoutParams(0, WRAP, 1f))
         head.addView(Button(this).apply {
             text = "Оформление"
             textSize = 12f
@@ -465,8 +496,8 @@ class MainActivity : Activity() {
         box.addView(listBox)
 
         box.addView(TextView(this).apply {
-            text = "Добавить виджет: долгий тап по рабочему столу, Виджеты, My Widgets. " +
-                "Готовые дизайны ищи во вкладке «Библиотека»."
+            text = "Добавить виджет: долгий тап по рабочему столу → Виджеты → My Widgets. " +
+                "Для библиотеки выбери размер 2×2, 3×2, 4×4 или 2×3, затем дизайн во вкладке «Библиотека»."
             textSize = 12f
             setTextColor(SUB)
             setPadding(dp(4), dp(14), dp(4), 0)
@@ -478,7 +509,7 @@ class MainActivity : Activity() {
         listBox.removeAllViews()
         val folders = widgetIds(FolderWidget::class.java)
         val photos = widgetIds(MyWidget::class.java)
-        val libs = widgetIds(LibraryWidget::class.java)
+        val libs = libraryWidgetIds()
         if (folders.isEmpty() && photos.isEmpty() && libs.isEmpty()) {
             listBox.addView(TextView(this).apply {
                 text = "Виджетов на рабочем столе пока нет."
@@ -678,12 +709,30 @@ class MainActivity : Activity() {
             return
         }
         Store.setPending(this, type, variant)
-        val mgr = AppWidgetManager.getInstance(this)
-        if (mgr.isRequestPinAppWidgetSupported) {
-            mgr.requestPinAppWidget(ComponentName(this, LibraryWidget::class.java), null, null)
-        } else {
-            toast("Лаунчер не умеет сам. Добавь виджет «Из библиотеки» вручную, вид подхватится")
-        }
+        val sizes = arrayOf(
+            "2×2 — компактный",
+            "3×2 — широкий",
+            "4×4 — большой",
+            "2×3 — высокий"
+        )
+        AlertDialog.Builder(this)
+            .setTitle("Выбери размер виджета")
+            .setItems(sizes) { _, which ->
+                val provider = when (which) {
+                    1 -> LibraryWidgetWide::class.java
+                    2 -> LibraryWidgetLarge::class.java
+                    3 -> LibraryWidgetTall::class.java
+                    else -> LibraryWidget::class.java
+                }
+                val mgr = AppWidgetManager.getInstance(this)
+                if (mgr.isRequestPinAppWidgetSupported) {
+                    mgr.requestPinAppWidget(ComponentName(this, provider), null, null)
+                } else {
+                    toast("Добавь виджет «Из библиотеки — ${sizes[which].substringBefore(" — ")}» вручную — дизайн уже выбран")
+                }
+            }
+            .setNegativeButton("Отмена", null)
+            .show()
     }
 
     // ---------- Настройка содержимого виджетов из библиотеки ----------
@@ -749,6 +798,7 @@ class MainActivity : Activity() {
         showColorDialog("Цвет всех виджетов", Store.DEF_FOLDER) { c ->
             for (id in widgetIds(FolderWidget::class.java)) Store.setColor(this, id, c)
             for (id in widgetIds(MyWidget::class.java)) Store.setColor(this, id, c)
+            for (id in libraryWidgetIds()) Store.setColor(this, id, c)
             WidgetUpdater.render(this)
         }
     }
@@ -864,6 +914,10 @@ class MainActivity : Activity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_BACKUP_EXPORT || requestCode == REQUEST_BACKUP_IMPORT) {
+            handleBackupResult(requestCode, resultCode, data)
+            return
+        }
         if (requestCode != 3 || resultCode != RESULT_OK || data == null) return
         val u = data.data ?: return
         val id = pendingBgId
@@ -1039,11 +1093,143 @@ class MainActivity : Activity() {
             .show()
     }
 
+    // ---------- Резервная копия ----------
+
+    private fun createBackupPicker() {
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/zip"
+            putExtra(Intent.EXTRA_TITLE, "MyWidgets-backup.zip")
+        }
+        startActivityForResult(intent, REQUEST_BACKUP_EXPORT)
+    }
+
+    private fun restoreBackupPicker() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/zip"
+        }
+        startActivityForResult(intent, REQUEST_BACKUP_IMPORT)
+    }
+
+    private fun handleBackupResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (resultCode != RESULT_OK) return
+        val uri = data?.data ?: return
+        try {
+            when (requestCode) {
+                REQUEST_BACKUP_EXPORT -> {
+                    contentResolver.openOutputStream(uri)?.use { output -> writeBackup(output) }
+                        ?: throw IllegalStateException("Не удалось открыть файл для записи")
+                    toast("Резервная копия создана")
+                }
+                REQUEST_BACKUP_IMPORT -> {
+                    contentResolver.openInputStream(uri)?.use { input -> readBackup(input) }
+                        ?: throw IllegalStateException("Не удалось открыть резервную копию")
+                    WidgetUpdater.render(this)
+                    rebuildList()
+                    refreshStatus()
+                    toast("Данные восстановлены")
+                }
+            }
+        } catch (e: Exception) {
+            toast("Ошибка резервной копии: ${e.message ?: "неизвестная ошибка"}")
+        }
+    }
+
+    private fun writeBackup(output: java.io.OutputStream) {
+        val prefs = getSharedPreferences("mw", MODE_PRIVATE).all
+        val json = JSONObject()
+        for ((key, value) in prefs) {
+            val item = JSONObject()
+            when (value) {
+                is Boolean -> { item.put("type", "boolean"); item.put("value", value) }
+                is Int -> { item.put("type", "int"); item.put("value", value) }
+                is Long -> { item.put("type", "long"); item.put("value", value) }
+                is Float -> { item.put("type", "float"); item.put("value", value.toDouble()) }
+                is String -> { item.put("type", "string"); item.put("value", value) }
+                is Set<*> -> {
+                    item.put("type", "strings")
+                    val values = org.json.JSONArray()
+                    value.filterIsInstance<String>().forEach { values.put(it) }
+                    item.put("value", values)
+                }
+                else -> continue
+            }
+            json.put(key, item)
+        }
+
+        ZipOutputStream(BufferedOutputStream(output)).use { zip ->
+            zip.putNextEntry(ZipEntry("preferences.json"))
+            zip.write(json.toString().toByteArray(Charsets.UTF_8))
+            zip.closeEntry()
+            for (folder in listOf("photos", "bg")) {
+                val dir = File(filesDir, folder)
+                dir.listFiles()?.filter { it.isFile }?.forEach { file ->
+                    zip.putNextEntry(ZipEntry("$folder/${file.name}"))
+                    file.inputStream().use { it.copyTo(zip) }
+                    zip.closeEntry()
+                }
+            }
+        }
+    }
+
+    private fun readBackup(input: java.io.InputStream) {
+        val jsonBytes = java.io.ByteArrayOutputStream()
+        var prefsJson: JSONObject? = null
+        ZipInputStream(BufferedInputStream(input)).use { zip ->
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                if (entry.isDirectory) continue
+                when {
+                    entry.name == "preferences.json" -> {
+                        jsonBytes.reset()
+                        zip.copyTo(jsonBytes)
+                        prefsJson = JSONObject(jsonBytes.toString("UTF-8"))
+                    }
+                    entry.name.startsWith("photos/") || entry.name.startsWith("bg/") -> {
+                        val parts = entry.name.split("/")
+                        if (parts.size == 2 && parts[1].isNotBlank() && parts[1] != "." && parts[1] != "..") {
+                            val folder = parts[0]
+                            val dir = File(filesDir, folder).apply { mkdirs() }
+                            val target = File(dir, parts[1])
+                            target.outputStream().use { zip.copyTo(it) }
+                        }
+                    }
+                }
+                zip.closeEntry()
+            }
+        }
+        val saved = prefsJson ?: throw IllegalArgumentException("В архиве нет файла настроек")
+        val editor = getSharedPreferences("mw", MODE_PRIVATE).edit().clear()
+        val keys = saved.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            val item = saved.getJSONObject(key)
+            when (item.getString("type")) {
+                "boolean" -> editor.putBoolean(key, item.getBoolean("value"))
+                "int" -> editor.putInt(key, item.getInt("value"))
+                "long" -> editor.putLong(key, item.getLong("value"))
+                "float" -> editor.putFloat(key, item.getDouble("value").toFloat())
+                "string" -> editor.putString(key, item.getString("value"))
+                "strings" -> {
+                    val arr = item.getJSONArray("value")
+                    val set = (0 until arr.length()).map { arr.getString(it) }.toSet()
+                    editor.putStringSet(key, set)
+                }
+            }
+        }
+        if (!editor.commit()) throw IllegalStateException("Не удалось сохранить настройки")
+    }
+
     // ---------- Геолокация и погода ----------
 
     private fun requestLocation() {
         if (checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION), 2)
+            try {
+                requestPermissions(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION), 2)
+            } catch (_: Exception) {
+                say("Не удалось запросить разрешение. Проверь настройки приложения")
+            }
         } else {
             getLocation()
         }
@@ -1057,33 +1243,58 @@ class MainActivity : Activity() {
 
     private fun getLocation() {
         say("Определяю местоположение…")
-        val lm = getSystemService(LOCATION_SERVICE) as LocationManager
-        var best: Location? = null
-        for (p in listOf(
-            LocationManager.NETWORK_PROVIDER,
-            LocationManager.PASSIVE_PROVIDER,
-            LocationManager.GPS_PROVIDER
-        )) {
+        // LocationManager calls can stall on some devices; do the provider lookup off the UI thread.
+        Thread {
             try {
-                val l = lm.getLastKnownLocation(p)
-                if (l != null && (best == null || l.time > best!!.time)) best = l
+                val lm = getSystemService(LOCATION_SERVICE) as LocationManager
+                val enabled = lm.getProviders(true)
+                val providers = listOf(
+                    LocationManager.NETWORK_PROVIDER,
+                    LocationManager.GPS_PROVIDER,
+                    LocationManager.PASSIVE_PROVIDER
+                ).filter { enabled.contains(it) }
+
+                var best: Location? = null
+                for (provider in providers) {
+                    try {
+                        val location = lm.getLastKnownLocation(provider)
+                        if (location != null && (best == null || location.time > best!!.time)) {
+                            best = location
+                        }
+                    } catch (_: SecurityException) {
+                    } catch (_: Exception) {
+                    }
+                }
+
+                val known = best
+                if (known != null) {
+                    runOnUiThread { onLocation(known) }
+                    return@Thread
+                }
+
+                val provider = providers.firstOrNull { it != LocationManager.PASSIVE_PROVIDER }
+                runOnUiThread {
+                    if (provider == null) {
+                        say("Включи геолокацию в настройках телефона и попробуй снова")
+                        return@runOnUiThread
+                    }
+                    try {
+                        lm.requestSingleUpdate(provider, object : LocationListener {
+                            override fun onLocationChanged(l: Location) = onLocation(l)
+                            override fun onStatusChanged(p: String?, s: Int, e: Bundle?) {}
+                            override fun onProviderEnabled(p: String) {}
+                            override fun onProviderDisabled(p: String) {}
+                        }, Looper.getMainLooper())
+                    } catch (_: SecurityException) {
+                        say("Нет разрешения на геолокацию")
+                    } catch (_: Exception) {
+                        say("Не удалось получить местоположение. Проверь настройки геолокации")
+                    }
+                }
             } catch (_: Exception) {
+                say("Не удалось получить местоположение. Проверь настройки геолокации")
             }
-        }
-        if (best != null) {
-            onLocation(best!!)
-            return
-        }
-        try {
-            lm.requestSingleUpdate(LocationManager.NETWORK_PROVIDER, object : LocationListener {
-                override fun onLocationChanged(l: Location) = onLocation(l)
-                override fun onStatusChanged(p: String?, s: Int, e: Bundle?) {}
-                override fun onProviderEnabled(p: String) {}
-                override fun onProviderDisabled(p: String) {}
-            }, Looper.getMainLooper())
-        } catch (e: Exception) {
-            say("Не получилось. Включи геолокацию в шторке телефона и попробуй снова")
-        }
+        }.start()
     }
 
     private fun onLocation(l: Location) {

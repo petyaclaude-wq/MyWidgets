@@ -4,9 +4,20 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 
-/** Минутный будильник. Приёмник закрыт для других приложений (exported=false), его не дёрнет посторонний. */
+/** Минутный тик обновляет часы/батарею; погода запрашивается не чаще одного раза в 30 минут. */
 class TickReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         WidgetUpdater.renderLibrary(context, true)
+        if (!Store.weatherUpdateDue(context) || Store.lat(context) == null || Store.lon(context) == null) return
+
+        val pending = goAsync()
+        Thread {
+            try {
+                if (WidgetUpdater.fetchWeather(context)) WidgetUpdater.render(context)
+            } catch (_: Exception) {
+            } finally {
+                pending.finish()
+            }
+        }.start()
     }
 }

@@ -7,7 +7,16 @@ import android.os.Bundle
 
 class MyWidget : AppWidgetProvider() {
 
+    override fun onEnabled(context: Context) {
+        LibraryWidget.schedule(context)
+    }
+
+    override fun onDisabled(context: Context) {
+        LibraryWidget.cancelIfNoTimedWidgets(context)
+    }
+
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
+        LibraryWidget.schedule(context)
         WidgetUpdater.render(context)
         val pending = goAsync()
         Thread {

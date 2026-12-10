@@ -55,7 +55,7 @@
 
         <receiver
             android:name=".LibraryWidget"
-            android:label="Из библиотеки"
+            android:label="Из библиотеки — 2×2"
             android:exported="false">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
@@ -63,6 +63,42 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/lib_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".LibraryWidgetWide"
+            android:label="Из библиотеки — 3×2"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/lib_widget_wide_info" />
+        </receiver>
+
+        <receiver
+            android:name=".LibraryWidgetLarge"
+            android:label="Из библиотеки — 4×4"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/lib_widget_large_info" />
+        </receiver>
+
+        <receiver
+            android:name=".LibraryWidgetTall"
+            android:label="Из библиотеки — 2×3"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/lib_widget_tall_info" />
         </receiver>
 
         <receiver

@@ -122,7 +122,7 @@ object WidgetUpdater {
 
     fun renderLibrary(ctx: Context, tickOnly: Boolean = false) {
         val mgr = AppWidgetManager.getInstance(ctx)
-        val ids = mgr.getAppWidgetIds(ComponentName(ctx, LibraryWidget::class.java))
+        val ids = LibraryWidget.allIds(ctx)
         for (id in ids) {
             val pr = Store.preset(ctx, id)
             val type = pr?.type ?: 0
@@ -250,7 +250,9 @@ object WidgetUpdater {
     // ---------------- Погода ----------------
 
     /** Возвращает true, если погоду удалось обновить. Вызывать не из главного потока. */
-    fun fetchWeather(ctx: Context): Boolean {
+    @Synchronized
+    fun fetchWeather(ctx: Context, force: Boolean = false): Boolean {
+        if (!force && !Store.weatherUpdateDue(ctx)) return false
         // округляем до сотых (около километра): точный адрес серверам погоды знать незачем
         val lat = Math.round((Store.lat(ctx) ?: return false) * 100.0) / 100.0
         val lon = Math.round((Store.lon(ctx) ?: return false) * 100.0) / 100.0
