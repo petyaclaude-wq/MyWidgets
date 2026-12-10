@@ -120,14 +120,17 @@ object WidgetUpdater {
 
     // ---------------- Виджеты из библиотеки ----------------
 
-    fun renderLibrary(ctx: Context) {
+    fun renderLibrary(ctx: Context, tickOnly: Boolean = false) {
         val mgr = AppWidgetManager.getInstance(ctx)
         val ids = mgr.getAppWidgetIds(ComponentName(ctx, LibraryWidget::class.java))
         for (id in ids) {
             val pr = Store.preset(ctx, id)
             val type = pr?.type ?: 0
             val variant = pr?.variant ?: 0
-            val rv = RemoteViews(ctx.packageName, R.layout.lib_widget)
+            // по таймеру перерисовываем только «живые» типы: батарея, часы, аналоговые
+            if (tickOnly && type > Library.T_ANALOG) continue
+            val folder = type == Library.T_FOLDER
+            val rv = RemoteViews(ctx.packageName, if (folder) R.layout.lib_folder else R.layout.lib_widget)
             val (w, h) = sizeDp(ctx, mgr, id)
             val bmp = try {
                 LibRender.render(ctx, id, type, variant, w, h)
@@ -136,7 +139,44 @@ object WidgetUpdater {
             }
             if (bmp != null) rv.setImageViewBitmap(R.id.lib_bg, bmp)
             rv.setOnClickPendingIntent(R.id.lib_root, openApp(ctx, id))
+            if (folder) bindFolder(ctx, rv, id, variant, w, h)
             mgr.updateAppWidget(id, rv)
+        }
+    }
+
+    /** Вешает запуск приложений на клетки сетки 8x8 там, где в картинке нарисованы иконки. */
+    private fun bindFolder(ctx: Context, rv: RemoteViews, id: Int, variant: Int, wdp: Int, hdp: Int) {
+        val apps = Store.apps(ctx, id)
+        if (apps.isEmpty()) return
+        val (pw, ph) = LibRender.pixelSize(ctx, wdp, hdp)
+        val rects = DrawFolder.layout(variant, pw.toFloat(), ph.toFloat())
+        val n = 8
+        val owner = IntArray(n * n) { -1 }
+        for ((k, r) in rects.withIndex()) {
+            if (k >= apps.size) break
+            for (i in 0 until n) for (j in 0 until n) {
+                val x = (j + 0.5f) * pw / n
+                val y = (i + 0.5f) * ph / n
+                if (r.contains(x, y)) owner[i * n + j] = k
+            }
+            val ci = (r.centerY() / ph * n).toInt().coerceIn(0, n - 1)
+            val cj = (r.centerX() / pw * n).toInt().coerceIn(0, n - 1)
+            owner[ci * n + cj] = k
+        }
+        val pm = ctx.packageManager
+        val intents = HashMap<Int, PendingIntent?>()
+        for (idx in owner.indices) {
+            val k = owner[idx]
+            if (k < 0) continue
+            val pi = intents.getOrPut(k) {
+                val li = pm.getLaunchIntentForPackage(apps[k]) ?: return@getOrPut null
+                li.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                PendingIntent.getActivity(
+                    ctx, (id and 0x7FFF) * 64 + k, li, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+            } ?: continue
+            val cellId = ctx.resources.getIdentifier("g$idx", "id", ctx.packageName)
+            if (cellId != 0) rv.setOnClickPendingIntent(cellId, pi)
         }
     }
 

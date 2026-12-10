@@ -21,13 +21,18 @@ object LibRender {
         return Theme(bg, fg, base.accent)
     }
 
-    fun render(ctx: Context, id: Int, type: Int, v: Int, wdp: Int, hdp: Int): Bitmap {
+    fun pixelSize(ctx: Context, wdp: Int, hdp: Int): Pair<Int, Int> {
         val d = ctx.resources.displayMetrics.density
         val w0 = wdp * d
         val h0 = hdp * d
         val s = min(1f, sqrt(MAX_PIXELS / (w0 * h0)))
-        val wi = max(2, (w0 * s).toInt())
-        val hi = max(2, (h0 * s).toInt())
+        return max(2, (w0 * s).toInt()) to max(2, (h0 * s).toInt())
+    }
+
+    fun render(ctx: Context, id: Int, type: Int, v: Int, wdp: Int, hdp: Int): Bitmap {
+        val d = ctx.resources.displayMetrics.density
+        val (wi, hi) = pixelSize(ctx, wdp, hdp)
+        val s = wi / (wdp * d)
         val bmp = Bitmap.createBitmap(wi, hi, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         val th = theme(ctx, id, type, v)
@@ -42,6 +47,7 @@ object LibRender {
             Library.T_PHOTO -> DrawPhoto.draw(q, v)
             Library.T_NOTE -> DrawNote.draw(q, v)
             Library.T_DAYS -> DrawDays.draw(q, v)
+            Library.T_FOLDER -> DrawFolder.draw(q, v)
         }
         return bmp
     }

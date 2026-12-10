@@ -1,6 +1,9 @@
 package com.petya.mywidgets
 
 import android.Manifest
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.ValueAnimator
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.DatePickerDialog
@@ -29,6 +32,7 @@ import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.animation.DecelerateInterpolator
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
@@ -37,6 +41,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
+import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.content.FileProvider
@@ -49,36 +54,71 @@ import kotlin.math.max
 class MainActivity : Activity() {
 
     private lateinit var statusView: TextView
+    private lateinit var cityBtn: Button
     private lateinit var listBox: LinearLayout
     private lateinit var gridBox: LinearLayout
     private lateinit var bannerText: TextView
     private lateinit var bannerCancel: Button
     private lateinit var myScroll: ScrollView
     private lateinit var libScroll: ScrollView
+    private lateinit var rootView: FrameLayout
+    private lateinit var backdrop: BackdropView
+    private lateinit var panel: LinearLayout
+    private lateinit var glassRow: LinearLayout
+    private lateinit var glassSwitch: Switch
+    private lateinit var glassSeek: SeekBar
+    private lateinit var glassLabel: TextView
     private val tabBtns = mutableListOf<Button>()
     private val chipBtns = mutableListOf<Button>()
     private var pendingBgId = 0
     private var libType = 0
     private var libTarget = 0
+    private var currentTab = 0
 
     private val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
     private val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
-    private val BG = 0xFFFEFCE8.toInt()
-    private val INK = 0xFF1F2937.toInt()
-    private val SUB = 0xFF6B7280.toInt()
-    private val TONE = 0xFFFEF08A.toInt()
-    private val TONE2 = 0xFFFDE68A.toInt()
-    private val GLASS = 0xB3FEFCE8.toInt()
+
+    // тема оформления считается из одного цвета
+    private val DEF_UI = 0xFFFACC15.toInt()
+    private var uiColor = 0xFFFACC15.toInt()
+    private var glassOn = false
+    private var glassPct = 50
+    private var BG = 0xFFFEFCE8.toInt()
+    private var INK = 0xFF1F2937.toInt()
+    private var SUB = 0xFF6B7280.toInt()
+    private var TONE = 0xFFFEF08A.toInt()
+    private var TONE2 = 0xFFFDE68A.toInt()
+
+    private fun loadTheme() {
+        uiColor = Store.num(this, "ui_color", DEF_UI)
+        glassOn = Store.num(this, "ui_glass_on", 0) == 1
+        glassPct = Store.num(this, "ui_glass", 50)
+        computeTheme()
+    }
+
+    private fun computeTheme() {
+        val hsv = FloatArray(3)
+        Color.colorToHSV(uiColor, hsv)
+        val k = (hsv[1] / 0.6f).coerceIn(0f, 1f)
+        fun c(sat: Float, v: Float) = Color.HSVToColor(floatArrayOf(hsv[0], (sat * k).coerceIn(0f, 1f), v))
+        BG = c(0.07f, 1f)
+        TONE = c(0.42f, 1f)
+        TONE2 = c(0.55f, 0.98f)
+        INK = c(0.25f, 0.20f)
+        SUB = c(0.12f, 0.45f)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        loadTheme()
         window.statusBarColor = BG
         window.navigationBarColor = BG
         window.decorView.systemUiVisibility =
             View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
 
-        val frame = FrameLayout(this)
-        frame.addView(BackdropView(this), FrameLayout.LayoutParams(MATCH, MATCH))
+        rootView = FrameLayout(this)
+        backdrop = BackdropView(this)
+        rootView.addView(backdrop, FrameLayout.LayoutParams(MATCH, MATCH))
 
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val content = FrameLayout(this)
@@ -90,7 +130,8 @@ class MainActivity : Activity() {
 
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            background = shape(GLASS, 30, TONE2)
+            background = cardDrawable(30)
+            tag = "bar"
             setPadding(dp(6), dp(6), dp(6), dp(6))
         }
         for ((i, name) in listOf("Мои виджеты", "Библиотека").withIndex()) {
@@ -106,9 +147,11 @@ class MainActivity : Activity() {
             setMargins(dp(16), 0, dp(16), dp(14))
         })
 
-        frame.addView(col, FrameLayout.LayoutParams(MATCH, MATCH))
-        setContentView(frame)
+        rootView.addView(col, FrameLayout.LayoutParams(MATCH, MATCH))
+        setContentView(rootView)
+        backdrop.set(uiColor, glassOn, glassPct / 100f)
         selectTab(0)
+        tintControls()
     }
 
     override fun onResume() {
@@ -128,11 +171,29 @@ class MainActivity : Activity() {
             if (stroke != 0) setStroke(dp(1), stroke)
         }
 
+    /** Карточка: матовая, а при «жидком стекле» прозрачная с бликом и светлой кромкой. */
+    private fun cardDrawable(radius: Int = 20): GradientDrawable {
+        if (!glassOn) return shape(alphaOf(BG, 0.7f), radius, TONE2)
+        val t = glassPct / 100f
+        val white = 0xFFFFFFFF.toInt()
+        return GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            intArrayOf(alphaOf(white, 0.30f + 0.40f * t), alphaOf(BG, 0.34f - 0.22f * t))
+        ).apply {
+            cornerRadius = dp(radius + (8 * t).toInt()).toFloat()
+            setStroke(dp(1), alphaOf(white, 0.35f + 0.50f * t))
+        }
+    }
+
     private fun styleBtn(b: Button, fill: Int, stroke: Int, radius: Int = 24) {
-        b.background = RippleDrawable(ColorStateList.valueOf(0x22000000), shape(fill, radius, stroke), null)
+        val t = if (glassOn) glassPct / 100f else 0f
+        val f = if (glassOn && Color.alpha(fill) > 0) alphaOf(fill, 0.92f - 0.50f * t) else fill
+        val st = if (glassOn && stroke != 0) alphaOf(0xFFFFFFFF.toInt(), 0.30f + 0.50f * t) else stroke
+        b.background = RippleDrawable(ColorStateList.valueOf(0x22000000), shape(f, radius, st), null)
         b.setTextColor(INK)
         b.isAllCaps = false
         b.stateListAnimator = null
+        b.tag = (if (fill == 0x00000000) "ghost:" else "btn:") + radius
     }
 
     private fun btn(t: String, a: () -> Unit) = Button(this).apply {
@@ -144,7 +205,8 @@ class MainActivity : Activity() {
 
     private fun card(): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        background = shape(GLASS, 20, TONE2)
+        background = cardDrawable()
+        tag = "card"
         setPadding(dp(14), dp(12), dp(14), dp(14))
     }
 
@@ -164,8 +226,9 @@ class MainActivity : Activity() {
 
     private fun refreshStatus() {
         val cur = packageManager.getPackageInfo(packageName, 0).versionCode
-        val w = Store.weatherLine(this).ifEmpty { "ещё нет" }
-        say("Сборка $cur · Погода: $w")
+        val city = Store.str(this, "city")
+        cityBtn.text = if (city.isBlank()) "Определить город" else "$city · обновить"
+        say("Сборка $cur")
     }
 
     private fun widgetIds(cls: Class<*>): IntArray =
@@ -181,6 +244,7 @@ class MainActivity : Activity() {
     }
 
     private fun selectTab(i: Int) {
+        currentTab = i
         myScroll.visibility = if (i == 0) View.VISIBLE else View.GONE
         libScroll.visibility = if (i == 1) View.VISIBLE else View.GONE
         for ((k, b) in tabBtns.withIndex()) {
@@ -188,39 +252,221 @@ class MainActivity : Activity() {
         }
     }
 
+    // ---------- Смена оформления «на лету» ----------
+
+    private fun applyTheme() {
+        val oi = INK
+        val os = SUB
+        computeTheme()
+        window.statusBarColor = BG
+        window.navigationBarColor = BG
+        backdrop.set(uiColor, glassOn, glassPct / 100f)
+        restyle(rootView, oi, os)
+        styleChips()
+        selectTab(currentTab)
+        tintControls()
+    }
+
+    private fun restyle(v: View, oi: Int, os: Int) {
+        val tg = v.tag as? String
+        if (v is Button) {
+            if (tg != null && tg.startsWith("btn:")) styleBtn(v, TONE, TONE2, tg.substring(4).toInt())
+            else if (tg != null && tg.startsWith("ghost:")) styleBtn(v, 0x00000000, TONE2, tg.substring(6).toInt())
+        } else if (v is TextView) {
+            if (v.currentTextColor == oi) v.setTextColor(INK)
+            else if (v.currentTextColor == os) v.setTextColor(SUB)
+        }
+        if (tg == "card") v.background = cardDrawable()
+        if (tg == "bar") v.background = cardDrawable(30)
+        if (v is ViewGroup) for (i in 0 until v.childCount) restyle(v.getChildAt(i), oi, os)
+    }
+
+    private fun tintControls() {
+        glassSwitch.thumbTintList = ColorStateList.valueOf(INK)
+        glassSwitch.trackTintList = ColorStateList.valueOf(TONE2)
+        glassSeek.thumbTintList = ColorStateList.valueOf(INK)
+        glassSeek.progressTintList = ColorStateList.valueOf(INK)
+        glassSeek.progressBackgroundTintList = ColorStateList.valueOf(TONE2)
+    }
+
+    // ---------- Плавное разворачивание ----------
+
+    private fun expand(v: View) {
+        v.measure(
+            View.MeasureSpec.makeMeasureSpec(resources.displayMetrics.widthPixels - dp(40), View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        )
+        val target = v.measuredHeight
+        v.layoutParams.height = 0
+        v.alpha = 0f
+        v.visibility = View.VISIBLE
+        ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 320
+            interpolator = DecelerateInterpolator()
+            addUpdateListener {
+                val f = it.animatedValue as Float
+                v.layoutParams.height = (target * f).toInt()
+                v.alpha = f
+                v.requestLayout()
+            }
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(a: Animator) {
+                    v.layoutParams.height = WRAP
+                    v.requestLayout()
+                }
+            })
+            start()
+        }
+    }
+
+    private fun collapse(v: View) {
+        val start = v.height
+        ValueAnimator.ofFloat(1f, 0f).apply {
+            duration = 260
+            interpolator = DecelerateInterpolator()
+            addUpdateListener {
+                val f = it.animatedValue as Float
+                v.layoutParams.height = (start * f).toInt()
+                v.alpha = f
+                v.requestLayout()
+            }
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(a: Animator) {
+                    v.visibility = View.GONE
+                    v.layoutParams.height = WRAP
+                    v.alpha = 1f
+                }
+            })
+            start()
+        }
+    }
+
     // ---------- Вкладка «Мои виджеты» ----------
+
+    private fun buildPanel(): LinearLayout {
+        val p = card()
+        p.visibility = View.GONE
+
+        p.addView(label("Цвет приложения"))
+        val picker = ColorPickerView(this)
+        picker.onPick = { c ->
+            uiColor = c or 0xFF000000.toInt()
+            Store.setNum(this, "ui_color", uiColor)
+            applyTheme()
+        }
+        p.addView(picker, LinearLayout.LayoutParams(MATCH, dp(160)))
+        p.addView(btn("Вернуть жёлтый") {
+            uiColor = DEF_UI
+            Store.setNum(this, "ui_color", uiColor)
+            applyTheme()
+        }, lp(MATCH, WRAP, 8))
+
+        val sw = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        sw.addView(
+            TextView(this).apply { text = "Эффект жидкого стекла"; textSize = 15f; setTextColor(INK) },
+            LinearLayout.LayoutParams(0, WRAP, 1f)
+        )
+        glassRow = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = if (glassOn) View.VISIBLE else View.GONE
+        }
+        glassLabel = TextView(this).apply {
+            text = "Сила эффекта: $glassPct%"
+            textSize = 13f
+            setTextColor(SUB)
+            setPadding(0, dp(8), 0, 0)
+        }
+        glassSeek = SeekBar(this).apply {
+            max = 20
+            progress = glassPct / 5
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(s: SeekBar?, pr: Int, fromUser: Boolean) {
+                    if (!fromUser) return
+                    glassPct = pr * 5
+                    glassLabel.text = "Сила эффекта: $glassPct%"
+                    Store.setNum(this@MainActivity, "ui_glass", glassPct)
+                    applyTheme()
+                }
+
+                override fun onStartTrackingTouch(s: SeekBar?) {}
+                override fun onStopTrackingTouch(s: SeekBar?) {}
+            })
+        }
+        glassRow.addView(glassLabel)
+        glassRow.addView(glassSeek)
+
+        glassSwitch = Switch(this).apply {
+            isChecked = glassOn
+            setOnCheckedChangeListener { _, on ->
+                glassOn = on
+                Store.setNum(this@MainActivity, "ui_glass_on", if (on) 1 else 0)
+                if (on) expand(glassRow) else collapse(glassRow)
+                applyTheme()
+            }
+        }
+        sw.addView(glassSwitch)
+        p.addView(sw, lp(MATCH, WRAP, 16))
+        p.addView(glassRow, lp(MATCH, WRAP, 0))
+
+        p.addView(label("Виджеты и приложение"))
+        p.addView(btn("Цвет всех виджетов сразу") { allColorDialog() })
+        p.addView(btn("Обновить приложение") { checkUpdate() }, lp(MATCH, WRAP, 8))
+        return p
+    }
 
     private fun buildMyTab(): View {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(28), dp(20), dp(20))
         }
-        box.addView(title("My Widgets"))
+        val head = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        head.addView(title("My Widgets"), LinearLayout.LayoutParams(0, WRAP, 1f))
+        head.addView(Button(this).apply {
+            text = "Оформление"
+            textSize = 12f
+            setPadding(dp(14), 0, dp(14), 0)
+            styleBtn(this, TONE, TONE2, 20)
+            setOnClickListener {
+                if (panel.visibility == View.VISIBLE) collapse(panel) else expand(panel)
+            }
+        }, LinearLayout.LayoutParams(WRAP, dp(38)))
+        box.addView(head)
+
         statusView = TextView(this).apply {
             textSize = 13f
             setTextColor(SUB)
-            setPadding(0, dp(4), 0, dp(16))
+            setPadding(dp(2), dp(4), 0, dp(8))
         }
         box.addView(statusView)
+        cityBtn = Button(this).apply {
+            textSize = 12f
+            setPadding(dp(14), 0, dp(14), 0)
+            styleBtn(this, 0x00000000, TONE2, 18)
+            setOnClickListener { requestLocation() }
+        }
+        box.addView(cityBtn, LinearLayout.LayoutParams(WRAP, dp(34)))
 
-        val c = card()
-        c.addView(btn("Цвет всех виджетов сразу") { allColorDialog() })
-        c.addView(btn("Определить город и погоду") { requestLocation() }, lp(MATCH, WRAP, 8))
-        c.addView(btn("Обновить приложение") { checkUpdate() }, lp(MATCH, WRAP, 8))
-        box.addView(c)
+        panel = buildPanel()
+        box.addView(panel, lp(MATCH, WRAP, 14))
 
         box.addView(TextView(this).apply {
             text = "Мои виджеты"
             textSize = 13f
             setTextColor(SUB)
-            setPadding(dp(4), dp(20), 0, dp(6))
+            setPadding(dp(4), dp(22), 0, dp(6))
         })
         listBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         box.addView(listBox)
 
         box.addView(TextView(this).apply {
-            text = "Добавить виджет: долгий тап по рабочему столу → Виджеты → My Widgets. " +
-                "Потом вернись сюда и настрой. Готовые стили ищи во вкладке «Библиотека»."
+            text = "Добавить виджет: долгий тап по рабочему столу, Виджеты, My Widgets. " +
+                "Готовые дизайны ищи во вкладке «Библиотека»."
             textSize = 12f
             setTextColor(SUB)
             setPadding(dp(4), dp(14), dp(4), 0)
@@ -285,6 +531,7 @@ class MainActivity : Activity() {
                 Library.T_PHOTO -> acts.add("Фото" to { bgDialog(id) })
                 Library.T_NOTE -> acts.add("Настроить" to { noteDialog(id) })
                 Library.T_DAYS -> acts.add("Настроить" to { dayDialog(id) })
+                Library.T_FOLDER -> acts.add("Приложения" to { appsDialog(id) })
             }
             listBox.addView(row("${Library.types[type]} #$id", acts), lp(MATCH, WRAP, 10))
         }
@@ -693,7 +940,7 @@ class MainActivity : Activity() {
         fun redraw() {
             box.removeAllViews()
             box.addView(TextView(this).apply {
-                text = "Занято ${sel.size} из 11. Места 1 и 2 большие."
+                text = "Занято ${sel.size} из 11. Порядок как в виджете, сколько поместится, зависит от вида."
                 textSize = 13f
                 setPadding(0, 0, 0, dp(8))
             })

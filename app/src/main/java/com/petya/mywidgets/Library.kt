@@ -2,7 +2,7 @@ package com.petya.mywidgets
 
 object Library {
     val types = listOf(
-        "Батарея", "Часы", "Аналоговые", "Погода", "Календарь", "Фото", "Заметка", "Счётчик дней"
+        "Батарея", "Часы", "Аналоговые", "Погода", "Календарь", "Фото", "Заметка", "Счётчик дней", "Папки"
     )
     const val VARIANTS = 10
 
@@ -14,6 +14,7 @@ object Library {
     const val T_PHOTO = 5
     const val T_NOTE = 6
     const val T_DAYS = 7
+    const val T_FOLDER = 8
 
     private fun t(bg: Long, fg: Long, ac: Long) = Theme(bg.toInt(), fg.toInt(), ac.toInt())
 
@@ -81,6 +82,14 @@ object Library {
             t(0xFF18181B, 0xFFFAFAFA, 0xFFFBBF24), t(0xFFFDF2F8, 0xFF831843, 0xFFEC4899),
             t(0xFFFFF1F2, 0xFF881337, 0xFFE11D48), t(0xFFF0FDF4, 0xFF14532D, 0xFF16A34A),
             t(0xFF312E81, 0xFFEEF2FF, 0xFFA5B4FC), t(0xFFFEF3C7, 0xFF451A03, 0xFFD97706)
+        ),
+        // Папки
+        listOf(
+            t(0xFFF3F4F6, 0xFF1F2937, 0xFF3B82F6), t(0xFF1F2937, 0xFFF9FAFB, 0xFF34D399),
+            t(0xFFFFFFFF, 0xFF111827, 0xFFEF4444), t(0xFF0F172A, 0xFFE2E8F0, 0xFF38BDF8),
+            t(0xFFE0F2FE, 0xFF0C4A6E, 0xFF0284C7), t(0xFF18181B, 0xFFFAFAFA, 0xFFA78BFA),
+            t(0xFFFEF3C7, 0xFF451A03, 0xFFD97706), t(0xFFFDF2F8, 0xFF831843, 0xFFEC4899),
+            t(0xFFE5E7EB, 0xFF111827, 0xFF6B7280), t(0xFF134E4A, 0xFFF0FDFA, 0xFF2DD4BF)
         )
     )
 

@@ -36,7 +36,7 @@ class LibraryWidget : AppWidgetProvider() {
 
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
-        if (intent.action == ACTION_TICK) WidgetUpdater.renderLibrary(context)
+        if (intent.action == ACTION_TICK) WidgetUpdater.renderLibrary(context, true)
     }
 
     override fun onAppWidgetOptionsChanged(
