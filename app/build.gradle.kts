@@ -18,10 +18,12 @@ android {
 
     signingConfigs {
         create("main") {
-            storeFile = file("mywidgets.jks")
-            storePassword = "mywidgets"
-            keyAlias = "mywidgets"
-            keyPassword = "mywidgets"
+            // Если задан секретный ключ (GitHub Secrets), берём его. Иначе запасной ключ из репозитория.
+            val extKs = System.getenv("KS_FILE")
+            storeFile = if (extKs != null && file(extKs).exists()) file(extKs) else file("mywidgets.jks")
+            storePassword = System.getenv("KS_PASSWORD") ?: "mywidgets"
+            keyAlias = System.getenv("KS_ALIAS") ?: "mywidgets"
+            keyPassword = System.getenv("KS_KEY_PASSWORD") ?: System.getenv("KS_PASSWORD") ?: "mywidgets"
         }
     }
 

@@ -1103,6 +1103,24 @@ class MainActivity : Activity() {
 
     // ---------- Обновление приложения ----------
 
+    private val RELEASE_PREFIX = "https://github.com/petyaclaude-wq/MyWidgets/releases/download/"
+
+    /** Отпечатки сертификатов подписи пакета (SHA-256). */
+    private fun signerHashes(pi: android.content.pm.PackageInfo?): Set<String> {
+        if (pi == null) return emptySet()
+        val sigs: Array<android.content.pm.Signature>? =
+            if (android.os.Build.VERSION.SDK_INT >= 28) pi.signingInfo?.apkContentsSigners else pi.signatures
+        if (sigs == null) return emptySet()
+        return sigs.map { sg ->
+            java.security.MessageDigest.getInstance("SHA-256").digest(sg.toByteArray())
+                .joinToString("") { "%02x".format(it) }
+        }.toSet()
+    }
+
+    private fun sigFlag(): Int =
+        if (android.os.Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES
+        else PackageManager.GET_SIGNATURES
+
     private fun checkUpdate() {
         say("Проверяю обновление…")
         Thread {
@@ -1110,17 +1128,42 @@ class MainActivity : Activity() {
                 val j = JSONObject(
                     Net.get("https://api.github.com/repos/petyaclaude-wq/MyWidgets/releases/latest")
                 )
-                val remote = j.getString("tag_name").removePrefix("build-").toInt()
+                val tag = Regex("^build-(\\d{1,6})$").matchEntire(j.getString("tag_name"))
+                    ?: throw IllegalStateException("неожиданное имя версии")
+                val remote = tag.groupValues[1].toInt()
                 val cur = packageManager.getPackageInfo(packageName, 0).versionCode
                 if (remote <= cur) {
                     say("Стоит последняя версия (сборка $cur)")
                     return@Thread
                 }
-                val url = j.getJSONArray("assets").getJSONObject(0).getString("browser_download_url")
+                val assets = j.getJSONArray("assets")
+                var url: String? = null
+                for (i in 0 until assets.length()) {
+                    val a = assets.getJSONObject(i)
+                    if (a.getString("name") == "MyWidgets.apk") url = a.getString("browser_download_url")
+                }
+                if (url == null || !url.startsWith(RELEASE_PREFIX)) {
+                    throw IllegalStateException("в релизе нет нужного файла")
+                }
                 say("Качаю сборку $remote…")
                 val dir = File(cacheDir, "updates").apply { mkdirs() }
                 val f = File(dir, "update.apk")
                 Net.download(url, f)
+
+                // проверяем скачанный файл до установки: тот же пакет, новее, подписан нашим ключом
+                val flags = sigFlag()
+                val archive = packageManager.getPackageArchiveInfo(f.path, flags)
+                val installed = packageManager.getPackageInfo(packageName, flags)
+                val ok = archive != null &&
+                    archive.packageName == packageName &&
+                    archive.versionCode > cur &&
+                    signerHashes(archive).isNotEmpty() &&
+                    signerHashes(archive) == signerHashes(installed)
+                if (!ok) {
+                    f.delete()
+                    say("Файл обновления не прошёл проверку подписи. Установка отменена.")
+                    return@Thread
+                }
                 runOnUiThread { install(f) }
             } catch (e: Exception) {
                 say("Не получилось: ${e.message}")

@@ -34,11 +34,6 @@ class LibraryWidget : AppWidgetProvider() {
         am.cancel(tickIntent(context))
     }
 
-    override fun onReceive(context: Context, intent: Intent) {
-        super.onReceive(context, intent)
-        if (intent.action == ACTION_TICK) WidgetUpdater.renderLibrary(context, true)
-    }
-
     override fun onAppWidgetOptionsChanged(
         context: Context, manager: AppWidgetManager, id: Int, newOptions: Bundle
     ) {
@@ -50,12 +45,10 @@ class LibraryWidget : AppWidgetProvider() {
     }
 
     companion object {
-        const val ACTION_TICK = "com.petya.mywidgets.TICK"
-
         private fun tickIntent(ctx: Context): PendingIntent =
             PendingIntent.getBroadcast(
                 ctx, 7,
-                Intent(ctx, LibraryWidget::class.java).setAction(ACTION_TICK),
+                Intent(ctx, TickReceiver::class.java),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
 

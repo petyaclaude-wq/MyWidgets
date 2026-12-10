@@ -251,8 +251,9 @@ object WidgetUpdater {
 
     /** Возвращает true, если погоду удалось обновить. Вызывать не из главного потока. */
     fun fetchWeather(ctx: Context): Boolean {
-        val lat = Store.lat(ctx) ?: return false
-        val lon = Store.lon(ctx) ?: return false
+        // округляем до сотых (около километра): точный адрес серверам погоды знать незачем
+        val lat = Math.round((Store.lat(ctx) ?: return false) * 100.0) / 100.0
+        val lon = Math.round((Store.lon(ctx) ?: return false) * 100.0) / 100.0
 
         val j = JSONObject(
             Net.get(
