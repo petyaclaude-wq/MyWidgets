@@ -17,19 +17,23 @@ android {
     }
 
     signingConfigs {
-        create("main") {
-            // Если задан секретный ключ (GitHub Secrets), берём его. Иначе запасной ключ из репозитория.
-            val extKs = System.getenv("KS_FILE")
-            storeFile = if (extKs != null && file(extKs).exists()) file(extKs) else file("mywidgets.jks")
-            storePassword = System.getenv("KS_PASSWORD") ?: "mywidgets"
-            keyAlias = System.getenv("KS_ALIAS") ?: "mywidgets"
-            keyPassword = System.getenv("KS_KEY_PASSWORD") ?: System.getenv("KS_PASSWORD") ?: "mywidgets"
+        create("release") {
+            // Release APKs must be signed with the key supplied by GitHub Actions Secrets.
+            val ksFile = System.getenv("KS_FILE")
+                ?: error("KS_FILE is missing. Configure GitHub Actions Secrets.")
+            storeFile = file(ksFile)
+            storePassword = System.getenv("KS_PASSWORD")
+                ?: error("KS_PASSWORD is missing. Configure GitHub Actions Secrets.")
+            keyAlias = System.getenv("KS_ALIAS")
+                ?: error("KS_ALIAS is missing. Configure GitHub Actions Secrets.")
+            keyPassword = System.getenv("KS_KEY_PASSWORD")
+                ?: error("KS_KEY_PASSWORD is missing. Configure GitHub Actions Secrets.")
         }
     }
 
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName("main")
+            signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = false
         }
     }
