@@ -80,7 +80,7 @@ object DrawExtra {
         val gb = 1024.0*1024.0*1024.0
         val usedText = String.format(java.util.Locale.getDefault(), "%.1f ГБ", used/gb)
         val totalText = String.format(java.util.Locale.getDefault(), "из %.1f ГБ", total/gb)
-        val title = if (v%10 in 0..4) "Хранилище" else "Память устройства"
+        val title = "Хранилище"
         q.c.txt(title, q.cx, q.h*0.2f, textP(alphaOf(q.t.fg,0.72f),q.m*0.105f,2))
         q.c.txt(usedText, q.cx, q.h*0.48f, textP(q.t.fg,q.m*0.29f,2))
         val bw=q.w*0.78f; val bh=q.m*0.075f; val l=q.cx-bw/2; val y=q.h*0.68f

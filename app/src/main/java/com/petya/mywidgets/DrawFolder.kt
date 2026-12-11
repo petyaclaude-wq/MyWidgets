@@ -3,7 +3,7 @@ package com.petya.mywidgets
 import android.graphics.RectF
 import kotlin.math.min
 
-/** Папки с приложениями, 10 разных раскладок. Иконки рисуются в картинку, нажатия вешаются на сетку поверх. */
+/** Папки с приложениями, 20 разных раскладок. Иконки рисуются в картинку, нажатия вешаются на сетку поверх. */
 object DrawFolder {
 
     private val SAMPLE = intArrayOf(
@@ -36,12 +36,12 @@ object DrawFolder {
                 val small = min(h * 0.235f, w * 0.135f)
                 val left = w * 0.17f
                 val rightStart = w * 0.39f
-                val rightEnd = w * 0.91f
+                val rightEnd = w * 0.88f
                 val xs = (0..2).map { rightStart + (rightEnd-rightStart) * it / 2f }
                 val ys = listOf(h*0.25f, h*0.50f, h*0.75f)
                 // The last row contains two icons; center the pair instead of leaving
                 // an apparently broken empty slot at the right edge.
-                val bottomXs = listOf(w * 0.56f, w * 0.82f)
+                val bottomXs = listOf(w * 0.52f, w * 0.76f)
                 listOf(cell(left, h*0.28f, big), cell(left, h*0.72f, big)) +
                     listOf(cell(xs[0],ys[0],small),cell(xs[1],ys[0],small),cell(xs[2],ys[0],small),
                         cell(xs[0],ys[1],small),cell(xs[1],ys[1],small),cell(xs[2],ys[1],small),

@@ -23,10 +23,10 @@ import org.json.JSONObject
 
 object WidgetUpdater {
 
-    /** Первые два слота большие, остальные девять маленькие. */
+    /** Десять слотов: два крупных слева и восемь компактных справа. */
     private val slots = intArrayOf(
-        R.id.i0, R.id.i1, R.id.i2, R.id.i3, R.id.i4, R.id.i5,
-        R.id.i6, R.id.i7, R.id.i8, R.id.i9, R.id.i10
+        R.id.i0, R.id.i1, R.id.i2, R.id.i3, R.id.i4,
+        R.id.i5, R.id.i6, R.id.i7, R.id.i8, R.id.i9
     )
 
     fun render(ctx: Context) {

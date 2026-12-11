@@ -36,7 +36,8 @@ class BackdropView(ctx: Context) : View(ctx) {
         b2 = col(35f, 0.30f + 0.55f * g, 1f, (0x70 + 0x65 * g).toInt())
         b3 = col(-35f, 0.30f + 0.55f * g, 1f, (0x68 + 0x60 * g).toInt())
         if (Build.VERSION.SDK_INT >= 31) {
-            setRenderEffect(if (glass) RenderEffect.createBlurEffect(14f, 14f, Shader.TileMode.MIRROR) else null)
+            val blur = 2f + 18f * g
+            setRenderEffect(if (glass) RenderEffect.createBlurEffect(blur, blur, Shader.TileMode.MIRROR) else null)
         }
         invalidate()
     }

@@ -104,18 +104,83 @@ object Library {
         )
     )
 
+    // Палитры четырёх системных категорий: отдельные наборы, а не повтор цветов папок.
+    private val extraThemes: List<List<Theme>> = listOf(
+        // Хранилище
+        listOf(
+            t(0xFF0F172A,0xFFF8FAFC,0xFF38BDF8),t(0xFFF0F9FF,0xFF0C4A6E,0xFF0284C7),
+            t(0xFF172554,0xFFE0E7FF,0xFF818CF8),t(0xFFF0FDF4,0xFF14532D,0xFF16A34A),
+            t(0xFF292524,0xFFFFF7ED,0xFFFB923C),t(0xFFF5F3FF,0xFF4C1D95,0xFF8B5CF6),
+            t(0xFF1F2937,0xFFF9FAFB,0xFF2DD4BF),t(0xFFFFF1F2,0xFF881337,0xFFE11D48),
+            t(0xFF082F49,0xFFE0F2FE,0xFF0EA5E9),t(0xFF27272A,0xFFFAFAFA,0xFFA3E635)
+        ),
+        // Оперативная память
+        listOf(
+            t(0xFF111827,0xFFF9FAFB,0xFFA78BFA),t(0xFFF5F3FF,0xFF4C1D95,0xFF7C3AED),
+            t(0xFF052E16,0xFFDCFCE7,0xFF4ADE80),t(0xFFECFEFF,0xFF164E63,0xFF06B6D4),
+            t(0xFF312E81,0xFFEEF2FF,0xFFC4B5FD),t(0xFFFFF7ED,0xFF7C2D12,0xFFEA580C),
+            t(0xFF18181B,0xFFF4F4F5,0xFFFB7185),t(0xFFF0FDFA,0xFF134E4A,0xFF14B8A6),
+            t(0xFF172554,0xFFDBEAFE,0xFF3B82F6),t(0xFFFFF1F2,0xFF881337,0xFFFB7185)
+        ),
+        // Подключение
+        listOf(
+            t(0xFF082F49,0xFFE0F2FE,0xFF38BDF8),t(0xFFF0FDFA,0xFF134E4A,0xFF0D9488),
+            t(0xFF111827,0xFFF9FAFB,0xFF34D399),t(0xFFFFF7ED,0xFF7C2D12,0xFFF97316),
+            t(0xFF1E1B4B,0xFFE0E7FF,0xFF6366F1),t(0xFFFAFAFA,0xFF18181B,0xFF64748B),
+            t(0xFF450A0A,0xFFFFE4E6,0xFFFB7185),t(0xFF172554,0xFFDBEAFE,0xFF60A5FA),
+            t(0xFF052E16,0xFFDCFCE7,0xFF22C55E),t(0xFFFDF4FF,0xFF701A75,0xFFD946EF)
+        ),
+        // Фокус дня
+        listOf(
+            t(0xFF1E1B4B,0xFFEEF2FF,0xFFA5B4FC),t(0xFFFFFBEB,0xFF78350F,0xFFF59E0B),
+            t(0xFF0F172A,0xFFE2E8F0,0xFF38BDF8),t(0xFFF0FDF4,0xFF14532D,0xFF16A34A),
+            t(0xFF3B0764,0xFFF3E8FF,0xFFC084FC),t(0xFFFFF1F2,0xFF881337,0xFFFB7185),
+            t(0xFF134E4A,0xFFCCFBF1,0xFF2DD4BF),t(0xFF292524,0xFFFFF7ED,0xFFFB923C),
+            t(0xFF172554,0xFFDBEAFE,0xFF60A5FA),t(0xFF27272A,0xFFFAFAFA,0xFFD4D4D8)
+        )
+    )
+
+    // Вторая десятка использует полноценные новые оттеночные схемы.
+    private val secondThemes = listOf(
+        t(0xFF0B132B,0xFFE0FBFC,0xFF5BC0BE),
+        t(0xFFFFF1E6,0xFF472D30,0xFFE07A5F),
+        t(0xFF14213D,0xFFFFFFFF,0xFFFCA311),
+        t(0xFFEEF4ED,0xFF344E41,0xFF588157),
+        t(0xFF2B193D,0xFFF6EAFB,0xFFE0A6C8),
+        t(0xFFECFDF5,0xFF064E3B,0xFF059669),
+        t(0xFF1F2937,0xFFF9FAFB,0xFFF472B6),
+        t(0xFFFFF7ED,0xFF7C2D12,0xFFEA580C),
+        t(0xFF172554,0xFFE0E7FF,0xFF818CF8),
+        t(0xFF18181B,0xFFFAFAFA,0xFFA3E635)
+    )
+
     fun theme(type: Int, v: Int): Theme {
-        val base = themes[type.coerceIn(0, themes.size - 1)][v % 10]
-        if (v < 10) return base
-        // The second half uses a coordinated alternate palette, not a duplicate swatch.
-        fun shift(color: Int, amount: Int): Int {
-            val r = (android.graphics.Color.red(color) + amount).coerceIn(0, 255)
-            val g = (android.graphics.Color.green(color) + amount / 2).coerceIn(0, 255)
-            val b = (android.graphics.Color.blue(color) - amount / 3).coerceIn(0, 255)
-            return android.graphics.Color.argb(android.graphics.Color.alpha(color), r, g, b)
+        val index = v.coerceIn(0, VARIANTS - 1)
+        val row = when (type) {
+            T_STORAGE -> extraThemes[0]
+            T_MEMORY -> extraThemes[1]
+            T_CONNECTIVITY -> extraThemes[2]
+            T_FOCUS -> extraThemes[3]
+            else -> themes[type.coerceIn(0, themes.lastIndex)]
         }
-        val delta = if (lum(base.bg) > 0.55f) -22 else 24
-        return Theme(shift(base.bg, delta), shift(base.fg, -delta), shift(base.accent, if (v % 2 == 0) 28 else -24))
+        return if (index < 10) row[index] else secondThemes[index - 10]
+    }
+
+    /** Предпочтительный профиль выбирается самим приложением по форме макета. */
+    fun preferredProfile(type: Int, variant: Int): String {
+        val v = variant.coerceIn(0, VARIANTS - 1)
+        return when (type) {
+            T_FOLDER, T_APPS -> if (v == 10 || v in listOf(11, 12, 15)) "wide" else "large"
+            T_WEATHER -> if (v in listOf(2, 3, 5, 6, 10, 12, 13, 16, 18)) "wide" else "square"
+            T_PHOTO -> if (v in listOf(0, 1, 2, 4, 5, 6, 10, 12, 14, 16, 19)) "wide" else "square"
+            T_CALENDAR -> when (v) { in listOf(2, 3, 7, 10, 11, 14, 18, 19) -> "wide"; in listOf(5, 6, 12, 16) -> "tall"; else -> "square" }
+            T_NOTE -> if (v in listOf(1, 4, 6, 7, 11, 14, 17, 19)) "tall" else "square"
+            T_DAYS -> if (v in listOf(3, 4, 7, 11, 14, 18)) "tall" else "square"
+            T_BATTERY -> when (v) { in listOf(2, 3, 10, 13, 16) -> "wide"; 4, 14 -> "tall"; else -> "square" }
+            T_CLOCK, T_ANALOG -> if (v in listOf(0, 4, 6, 10, 13, 16)) "wide" else "square"
+            T_STORAGE, T_MEMORY, T_CONNECTIVITY, T_FOCUS -> if (v in listOf(3, 4, 6, 10, 12, 14, 17)) "wide" else "square"
+            else -> "square"
+        }
     }
 
     fun plural(n: Int, one: String, few: String, many: String): String {

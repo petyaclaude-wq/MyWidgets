@@ -18,6 +18,7 @@ import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.RippleDrawable
 import android.location.Location
 import android.location.LocationListener
@@ -180,28 +181,22 @@ class MainActivity : Activity() {
         }
 
     /** Карточка: матовая, а при «жидком стекле» прозрачная с бликом и светлой кромкой. */
-    private fun cardDrawable(radius: Int = 20): GradientDrawable {
+    private fun cardDrawable(radius: Int = 20): Drawable {
         if (!glassOn) return shape(alphaOf(BG, 0.7f), radius, TONE2)
-        val t = glassPct / 100f
-        val white = 0xFFFFFFFF.toInt()
-        return GradientDrawable(
-            GradientDrawable.Orientation.TL_BR,
-            intArrayOf(
-                alphaOf(white, 0.18f + 0.52f * t),
-                alphaOf(white, 0.07f + 0.18f * t),
-                alphaOf(BG, 0.24f - 0.12f * t)
-            )
-        ).apply {
-            cornerRadius = dp(radius + (8 * t).toInt()).toFloat()
-            setStroke(dp(1 + (t * 1.2f).toInt()), alphaOf(white, 0.28f + 0.62f * t))
-        }
+        return GlassSurfaceDrawable(
+            dp(radius + (glassPct / 12)).toFloat(), BG,
+            glassPct / 100f, dp(1).toFloat()
+        )
     }
 
     private fun styleBtn(b: Button, fill: Int, stroke: Int, radius: Int = 24) {
         val t = if (glassOn) glassPct / 100f else 0f
         val f = if (glassOn && Color.alpha(fill) > 0) alphaOf(fill, 0.92f - 0.50f * t) else fill
         val st = if (glassOn && stroke != 0) alphaOf(0xFFFFFFFF.toInt(), 0.30f + 0.50f * t) else stroke
-        b.background = RippleDrawable(ColorStateList.valueOf(0x22000000), shape(f, radius, st), null)
+        val buttonSurface: Drawable = if (glassOn) {
+            GlassSurfaceDrawable(dp(radius).toFloat(), if (fill == 0x00000000) BG else fill, t, dp(1).toFloat())
+        } else shape(f, radius, st)
+        b.background = RippleDrawable(ColorStateList.valueOf(0x22000000), buttonSurface, null)
         b.setTextColor(INK)
         b.isAllCaps = false
         b.stateListAnimator = null
@@ -236,9 +231,13 @@ class MainActivity : Activity() {
 
     private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
 
+    private fun versionName(): String = try {
+        packageManager.getPackageInfo(packageName, 0).versionName?.takeIf { it.isNotBlank() } ?: "2.4.0"
+    } catch (_: Exception) { "2.4.0" }
+
     private fun refreshStatus() {
         val info = packageManager.getPackageInfo(packageName, 0)
-        val version = info.versionName?.takeIf { it.isNotBlank() } ?: "2.0.0"
+        val version = versionName()
         val cur = if (android.os.Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
         val city = Store.str(this, "city")
         cityBtn.text = if (city.isBlank()) "Определить город" else "$city · обновить"
@@ -457,7 +456,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        head.addView(title("My Widgets V2.0.0").apply { textSize = 24f }, LinearLayout.LayoutParams(0, WRAP, 1f))
+        head.addView(title("My Widgets V${versionName()}").apply { textSize = 24f }, LinearLayout.LayoutParams(0, WRAP, 1f))
         head.addView(Button(this).apply {
             text = "Оформление"
             textSize = 12f
@@ -682,15 +681,19 @@ class MainActivity : Activity() {
             val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             for (k in 0 until 2) {
                 val idx = v + k
-                val widePreview = libType == Library.T_APPS || (libType == Library.T_FOLDER && idx == 10)
-                val previewHeight = if (widePreview) (tw * 0.62f).toInt() else tw
+                val profile = Library.preferredProfile(libType, idx)
+                val previewHeight = when (profile) {
+                    "wide" -> (tw * 0.62f).toInt()
+                    "tall" -> (tw * 1.34f).toInt()
+                    else -> tw
+                }
                 val iv = ImageView(this).apply {
                     scaleType = ImageView.ScaleType.FIT_CENTER
                     setOnClickListener { onPreset(libType, idx) }
                 }
                 try {
-                    val previewW = if (widePreview) 180 else 150
-                    val previewH = if (widePreview) 110 else 150
+                    val previewW = when (profile) { "wide" -> 180; "tall" -> 110; else -> 150 }
+                    val previewH = when (profile) { "wide" -> 110; "tall" -> 180; else -> 150 }
                     iv.setImageBitmap(LibRender.render(this, 0, libType, idx, previewW, previewH))
                 } catch (_: Exception) {
                 }
@@ -714,11 +717,11 @@ class MainActivity : Activity() {
             return
         }
         Store.setPending(this, type, variant)
-        val provider = when {
-            type == Library.T_FOLDER && variant == 10 -> LibraryWidgetWide::class.java
-            type in listOf(Library.T_WEATHER, Library.T_PHOTO, Library.T_CALENDAR) -> LibraryWidgetWide::class.java
-            type in listOf(Library.T_NOTE, Library.T_DAYS) -> LibraryWidgetTall::class.java
-            type == Library.T_FOLDER -> LibraryWidgetLarge::class.java
+        // Размер выбирается автоматически под композицию выбранного макета.
+        val provider = when (Library.preferredProfile(type, variant)) {
+            "wide" -> LibraryWidgetWide::class.java
+            "tall" -> LibraryWidgetTall::class.java
+            "large" -> LibraryWidgetLarge::class.java
             else -> LibraryWidget::class.java
         }
         val sizeLabel = when (provider) {
@@ -976,8 +979,16 @@ class MainActivity : Activity() {
     private fun appsDialog(id: Int) {
         val sel = Store.apps(this, id).toMutableList()
         val preset = Store.preset(this, id)
-        // Вариант папки с двумя крупными и восемью компактными иконками.
-        val maxApps = if (preset?.type == Library.T_FOLDER && (preset.variant ?: 0) == 10) 10 else 11
+        // Количество мест и отметка крупных значков берутся из реальной схемы.
+        val slotRects = when (preset?.type) {
+            Library.T_FOLDER -> DrawFolder.layout(preset.variant, 180f, 120f)
+            Library.T_APPS -> DrawExtra.appRects(180f, 120f) // совместимость со старыми виджетами
+            else -> DrawFolder.layout(10, 180f, 120f) // отдельный старый виджет папки
+        }
+        val maxApps = slotRects.size.coerceAtLeast(1)
+        val smallestSlot = slotRects.minOfOrNull { it.width() } ?: 0f
+        fun isLargeSlot(index: Int): Boolean =
+            (slotRects.getOrNull(index)?.width() ?: 0f) > smallestSlot * 1.20f
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(8), dp(12), dp(8))
@@ -1022,7 +1033,7 @@ class MainActivity : Activity() {
                 })
                 line.addView(
                     TextView(this).apply {
-                        text = appLabel(pkg) + if (i < 2) " · большое" else ""
+                        text = appLabel(pkg) + if (isLargeSlot(i)) " · большое" else ""
                         textSize = 14f
                         maxLines = 2
                     },
@@ -1342,7 +1353,7 @@ class MainActivity : Activity() {
                 val j = JSONObject(
                     Net.get("https://api.github.com/repos/petyaclaude-wq/MyWidgets/releases/latest")
                 )
-                val tag = Regex("^build-(\\d{1,6})$").matchEntire(j.getString("tag_name"))
+                val tag = Regex("^(?:build-|v\\d+\\.\\d+\\.\\d+-build-)(\\d{1,6})$").matchEntire(j.getString("tag_name"))
                     ?: throw IllegalStateException("неожиданное имя версии")
                 val remote = tag.groupValues[1].toInt()
                 val cur = packageManager.getPackageInfo(packageName, 0).versionCode
