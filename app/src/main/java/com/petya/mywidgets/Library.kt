@@ -170,7 +170,8 @@ object Library {
     fun preferredProfile(type: Int, variant: Int): String {
         val v = variant.coerceIn(0, VARIANTS - 1)
         return when (type) {
-            T_FOLDER, T_APPS -> if (v == 10 || v in listOf(11, 12, 15)) "wide" else "large"
+            // Папка из библиотеки всегда использует горизонтальный профиль 3×2.
+            T_FOLDER, T_APPS -> "wide"
             T_WEATHER -> if (v in listOf(2, 3, 5, 6, 10, 12, 13, 16, 18)) "wide" else "square"
             T_PHOTO -> if (v in listOf(0, 1, 2, 4, 5, 6, 10, 12, 14, 16, 19)) "wide" else "square"
             T_CALENDAR -> when (v) { in listOf(2, 3, 7, 10, 11, 14, 18, 19) -> "wide"; in listOf(5, 6, 12, 16) -> "tall"; else -> "square" }
