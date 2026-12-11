@@ -2,9 +2,10 @@ package com.petya.mywidgets
 
 object Library {
     val types = listOf(
-        "Батарея", "Часы", "Аналоговые", "Погода", "Календарь", "Фото", "Заметка", "Счётчик дней", "Папки"
+        "Батарея", "Часы", "Аналоговые", "Погода", "Календарь", "Фото", "Заметка", "Счётчик дней", "Папки",
+        "Приложения", "Хранилище", "Оперативная память", "Подключение", "Фокус дня"
     )
-    const val VARIANTS = 10
+    const val VARIANTS = 20
 
     const val T_BATTERY = 0
     const val T_CLOCK = 1
@@ -15,6 +16,11 @@ object Library {
     const val T_NOTE = 6
     const val T_DAYS = 7
     const val T_FOLDER = 8
+    const val T_APPS = 9
+    const val T_STORAGE = 10
+    const val T_MEMORY = 11
+    const val T_CONNECTIVITY = 12
+    const val T_FOCUS = 13
 
     private fun t(bg: Long, fg: Long, ac: Long) = Theme(bg.toInt(), fg.toInt(), ac.toInt())
 
@@ -93,8 +99,19 @@ object Library {
         )
     )
 
-    fun theme(type: Int, v: Int): Theme =
-        themes[type.coerceIn(0, themes.size - 1)][v.coerceIn(0, VARIANTS - 1)]
+    fun theme(type: Int, v: Int): Theme {
+        val base = themes[type.coerceIn(0, themes.size - 1)][v % 10]
+        if (v < 10) return base
+        // The second half uses a coordinated alternate palette, not a duplicate swatch.
+        fun shift(color: Int, amount: Int): Int {
+            val r = (android.graphics.Color.red(color) + amount).coerceIn(0, 255)
+            val g = (android.graphics.Color.green(color) + amount / 2).coerceIn(0, 255)
+            val b = (android.graphics.Color.blue(color) - amount / 3).coerceIn(0, 255)
+            return android.graphics.Color.argb(android.graphics.Color.alpha(color), r, g, b)
+        }
+        val delta = if (lum(base.bg) > 0.55f) -22 else 24
+        return Theme(shift(base.bg, delta), shift(base.fg, -delta), shift(base.accent, if (v % 2 == 0) 28 else -24))
+    }
 
     fun plural(n: Int, one: String, few: String, many: String): String {
         val a = n % 100

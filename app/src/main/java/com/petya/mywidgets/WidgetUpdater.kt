@@ -128,8 +128,8 @@ object WidgetUpdater {
             val type = pr?.type ?: 0
             val variant = pr?.variant ?: 0
             // по таймеру перерисовываем только «живые» типы: батарея, часы, аналоговые
-            if (tickOnly && type > Library.T_ANALOG) continue
-            val folder = type == Library.T_FOLDER
+            if (tickOnly && type !in setOf(Library.T_BATTERY, Library.T_CLOCK, Library.T_ANALOG, Library.T_STORAGE, Library.T_MEMORY, Library.T_CONNECTIVITY, Library.T_FOCUS)) continue
+            val folder = type == Library.T_FOLDER || type == Library.T_APPS
             val rv = RemoteViews(ctx.packageName, if (folder) R.layout.lib_folder else R.layout.lib_widget)
             val (w, h) = sizeDp(ctx, mgr, id)
             val bmp = try {
@@ -139,7 +139,8 @@ object WidgetUpdater {
             }
             if (bmp != null) rv.setImageViewBitmap(R.id.lib_bg, bmp)
             rv.setOnClickPendingIntent(R.id.lib_root, openApp(ctx, id))
-            if (folder) bindFolder(ctx, rv, id, variant, w, h)
+            if (type == Library.T_APPS) bindApps(ctx, rv, id, w, h)
+            else if (type == Library.T_FOLDER) bindFolder(ctx, rv, id, variant, w, h)
             mgr.updateAppWidget(id, rv)
         }
     }
@@ -174,6 +175,40 @@ object WidgetUpdater {
                 PendingIntent.getActivity(
                     ctx, (id and 0x7FFF) * 64 + k, li, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                 )
+            } ?: continue
+            val cellId = ctx.resources.getIdentifier("g$idx", "id", ctx.packageName)
+            if (cellId != 0) rv.setOnClickPendingIntent(cellId, pi)
+        }
+    }
+
+
+    private fun bindApps(ctx: Context, rv: RemoteViews, id: Int, wdp: Int, hdp: Int) {
+        val apps = Store.apps(ctx, id)
+        if (apps.isEmpty()) return
+        val (pw, ph) = LibRender.pixelSize(ctx, wdp, hdp)
+        val rects = DrawExtra.appRects(pw.toFloat(), ph.toFloat())
+        val owner = IntArray(64) { -1 }
+        for ((k, r) in rects.withIndex()) {
+            if (k >= apps.size) break
+            for (i in 0 until 8) for (j in 0 until 8) {
+                val x = (j + 0.5f) * pw / 8f
+                val y = (i + 0.5f) * ph / 8f
+                if (r.contains(x, y)) owner[i * 8 + j] = k
+            }
+            val ci = (r.centerY() / ph * 8).toInt().coerceIn(0, 7)
+            val cj = (r.centerX() / pw * 8).toInt().coerceIn(0, 7)
+            owner[ci * 8 + cj] = k
+        }
+        val pm = ctx.packageManager
+        val intents = HashMap<Int, PendingIntent?>()
+        for (idx in owner.indices) {
+            val k = owner[idx]
+            if (k < 0) continue
+            val pi = intents.getOrPut(k) {
+                val launch = pm.getLaunchIntentForPackage(apps[k]) ?: return@getOrPut null
+                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                PendingIntent.getActivity(ctx, (id and 0x7FFF) * 64 + k, launch,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             } ?: continue
             val cellId = ctx.resources.getIdentifier("g$idx", "id", ctx.packageName)
             if (cellId != 0) rv.setOnClickPendingIntent(cellId, pi)

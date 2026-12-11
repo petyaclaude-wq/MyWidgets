@@ -497,7 +497,7 @@ class MainActivity : Activity() {
 
         box.addView(TextView(this).apply {
             text = "Добавить виджет: долгий тап по рабочему столу → Виджеты → My Widgets. " +
-                "Для библиотеки выбери размер 2×2, 3×2, 4×4 или 2×3, затем дизайн во вкладке «Библиотека»."
+                "Выбери дизайн во вкладке «Библиотека» — подходящий размер виджета назначится автоматически."
             textSize = 12f
             setTextColor(SUB)
             setPadding(dp(4), dp(14), dp(4), 0)
@@ -562,7 +562,7 @@ class MainActivity : Activity() {
                 Library.T_PHOTO -> acts.add("Фото" to { bgDialog(id) })
                 Library.T_NOTE -> acts.add("Настроить" to { noteDialog(id) })
                 Library.T_DAYS -> acts.add("Настроить" to { dayDialog(id) })
-                Library.T_FOLDER -> acts.add("Приложения" to { appsDialog(id) })
+                Library.T_FOLDER, Library.T_APPS -> acts.add("Приложения" to { appsDialog(id) })
             }
             listBox.addView(row("${Library.types[type]} #$id", acts), lp(MATCH, WRAP, 10))
         }
@@ -681,15 +681,18 @@ class MainActivity : Activity() {
             val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             for (k in 0 until 2) {
                 val idx = v + k
+                val previewHeight = if (libType == Library.T_APPS) (tw * 0.62f).toInt() else tw
                 val iv = ImageView(this).apply {
                     scaleType = ImageView.ScaleType.FIT_CENTER
                     setOnClickListener { onPreset(libType, idx) }
                 }
                 try {
-                    iv.setImageBitmap(LibRender.render(this, 0, libType, idx, 150, 150))
+                    val previewW = if (libType == Library.T_APPS) 180 else 150
+                    val previewH = if (libType == Library.T_APPS) 110 else 150
+                    iv.setImageBitmap(LibRender.render(this, 0, libType, idx, previewW, previewH))
                 } catch (_: Exception) {
                 }
-                line.addView(iv, LinearLayout.LayoutParams(tw, tw).apply { if (k == 0) rightMargin = gap })
+                line.addView(iv, LinearLayout.LayoutParams(tw, previewHeight).apply { if (k == 0) rightMargin = gap })
             }
             gridBox.addView(line, lp(MATCH, WRAP).apply { bottomMargin = gap })
             v += 2
@@ -709,30 +712,24 @@ class MainActivity : Activity() {
             return
         }
         Store.setPending(this, type, variant)
-        val sizes = arrayOf(
-            "2×2 — компактный",
-            "3×2 — широкий",
-            "4×4 — большой",
-            "2×3 — высокий"
-        )
-        AlertDialog.Builder(this)
-            .setTitle("Выбери размер виджета")
-            .setItems(sizes) { _, which ->
-                val provider = when (which) {
-                    1 -> LibraryWidgetWide::class.java
-                    2 -> LibraryWidgetLarge::class.java
-                    3 -> LibraryWidgetTall::class.java
-                    else -> LibraryWidget::class.java
-                }
-                val mgr = AppWidgetManager.getInstance(this)
-                if (mgr.isRequestPinAppWidgetSupported) {
-                    mgr.requestPinAppWidget(ComponentName(this, provider), null, null)
-                } else {
-                    toast("Добавь виджет «Из библиотеки — ${sizes[which].substringBefore(" — ")}» вручную — дизайн уже выбран")
-                }
-            }
-            .setNegativeButton("Отмена", null)
-            .show()
+        val provider = when (type) {
+            Library.T_APPS, Library.T_WEATHER, Library.T_PHOTO, Library.T_CALENDAR -> LibraryWidgetWide::class.java
+            Library.T_NOTE, Library.T_DAYS -> LibraryWidgetTall::class.java
+            Library.T_FOLDER -> LibraryWidgetLarge::class.java
+            else -> LibraryWidget::class.java
+        }
+        val sizeLabel = when (provider) {
+            LibraryWidgetWide::class.java -> "3×2"
+            LibraryWidgetLarge::class.java -> "4×4"
+            LibraryWidgetTall::class.java -> "2×3"
+            else -> "2×2"
+        }
+        val mgr = AppWidgetManager.getInstance(this)
+        if (mgr.isRequestPinAppWidgetSupported) {
+            mgr.requestPinAppWidget(ComponentName(this, provider), null, null)
+        } else {
+            toast("Добавь виджет «Из библиотеки — $sizeLabel» вручную — дизайн уже выбран")
+        }
     }
 
     // ---------- Настройка содержимого виджетов из библиотеки ----------
@@ -975,6 +972,7 @@ class MainActivity : Activity() {
 
     private fun appsDialog(id: Int) {
         val sel = Store.apps(this, id).toMutableList()
+        val maxApps = if (Store.preset(this, id)?.type == Library.T_APPS) 10 else 11
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(8), dp(12), dp(8))
@@ -994,7 +992,7 @@ class MainActivity : Activity() {
         fun redraw() {
             box.removeAllViews()
             box.addView(TextView(this).apply {
-                text = "Занято ${sel.size} из 11. Порядок как в виджете, сколько поместится, зависит от вида."
+                text = "Занято ${sel.size} из $maxApps. Порядок как в виджете."
                 textSize = 13f
                 setPadding(0, 0, 0, dp(8))
             })
@@ -1058,7 +1056,7 @@ class MainActivity : Activity() {
 
     private fun pickApps(sel: MutableList<String>, onDone: () -> Unit) {
         val pm = packageManager
-        val room = 11 - sel.size
+        val room = maxApps - sel.size
         val list = pm.queryIntentActivities(
             Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0
         )
