@@ -267,7 +267,7 @@ object DrawExtended {
     }
 
     private fun calendar(q: Q, k: Int) {
-        val cal=Calendar.getInstance();val day=cal.get(Calendar.DAY_OF_MONTH);val month=cal.get(Calendar.MONTH);val year=cal.get(Calendar.YEAR);val first=Calendar.getInstance().apply{set(year,month,1)};val offset=(first.get(Calendar.DAY_OF_WEEK)+5)%7;val count=cal.getActualMaximum(Calendar.DAY_OF_MONTH);val c=q.c;val fg=q.t.fg;val a=q.t.accent;val m=q.m
+        val cal=Calendar.getInstance();val day=cal.get(Calendar.DAY_OF_MONTH);val month=cal.get(Calendar.MONTH);val year=cal.get(Calendar.YEAR);val first=Calendar.getInstance().apply{set(year,month,1)};val offset=(first.get(Calendar.DAY_OF_WEEK)+5)%7;val count=cal.getActualMaximum(Calendar.DAY_OF_MONTH);val dow=DAYS_FULL[dowMon(cal)];val c=q.c;val fg=q.t.fg;val a=q.t.accent;val m=q.m
         when(k){
             0->{ // Отдельная крупная дата и месяц
                 c.rrect(q.w*.10f,q.h*.17f,q.w*.42f,q.h*.82f,m*.08f,fillP(a));c.txt(day.toString(),q.w*.26f,q.h*.43f,textP(0xFFFFFFFF.toInt(),m*.30f,1));c.txt(DAYS_SHORT[dowMon(cal)].uppercase(),q.w*.26f,q.h*.65f,textP(0xFFFFFFFF.toInt(),m*.065f,2));c.txt(MONTHS[month],q.w*.69f,q.h*.42f,textP(fg,m*.12f,2));c.txt(year.toString(),q.w*.69f,q.h*.58f,textP(alphaOf(fg,.60f),m*.085f))
