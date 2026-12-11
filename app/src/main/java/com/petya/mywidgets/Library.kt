@@ -1,16 +1,7 @@
 package com.petya.mywidgets
 
 object Library {
-    // T_APPS оставлен только для совместимости со старыми сохранёнными виджетами.
-    // В новой библиотеке запуск приложений является режимом папки, а не отдельной категорией.
-    val types = listOf(
-        "Батарея", "Часы", "Аналоговые", "Погода", "Календарь", "Фото", "Заметка", "Счётчик дней", "Папки",
-        "Хранилище", "Оперативная память", "Подключение", "Фокус дня"
-    )
-    val typeIds = listOf(T_BATTERY, T_CLOCK, T_ANALOG, T_WEATHER, T_CALENDAR, T_PHOTO, T_NOTE, T_DAYS,
-        T_FOLDER, T_STORAGE, T_MEMORY, T_CONNECTIVITY, T_FOCUS)
-    const val VARIANTS = 20
-
+    // Идентификаторы объявлены до списков, которые на них ссылаются.
     const val T_BATTERY = 0
     const val T_CLOCK = 1
     const val T_ANALOG = 2
@@ -25,6 +16,16 @@ object Library {
     const val T_MEMORY = 11
     const val T_CONNECTIVITY = 12
     const val T_FOCUS = 13
+
+    // T_APPS оставлен только для совместимости со старыми сохранёнными виджетами.
+    // В новой библиотеке запуск приложений является режимом папки, а не отдельной категорией.
+    val types = listOf(
+        "Батарея", "Часы", "Аналоговые", "Погода", "Календарь", "Фото", "Заметка", "Счётчик дней", "Папки",
+        "Хранилище", "Оперативная память", "Подключение", "Фокус дня"
+    )
+    val typeIds = listOf(T_BATTERY, T_CLOCK, T_ANALOG, T_WEATHER, T_CALENDAR, T_PHOTO, T_NOTE, T_DAYS,
+        T_FOLDER, T_STORAGE, T_MEMORY, T_CONNECTIVITY, T_FOCUS)
+    const val VARIANTS = 20
 
     private fun t(bg: Long, fg: Long, ac: Long) = Theme(bg.toInt(), fg.toInt(), ac.toInt())
 
