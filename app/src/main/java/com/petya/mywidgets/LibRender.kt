@@ -64,10 +64,10 @@ object LibRender {
             Library.T_PHOTO -> DrawPhoto.draw(q, v % 10)
             Library.T_NOTE -> DrawNote.draw(q, v % 10)
             Library.T_DAYS -> DrawDays.draw(q, v % 10)
-            Library.T_FOLDER -> DrawFolder.draw(q, v % 10)
+            Library.T_FOLDER -> DrawFolder.draw(q, v)
             in Library.T_APPS..Library.T_FOCUS -> DrawExtra.draw(q, type, v % 10)
         }
-        if (v >= 10) applySecondStyle(q, v - 10)
+        if (v >= 10 && type != Library.T_FOLDER) applySecondStyle(q, v - 10)
         return bmp
     }
 }

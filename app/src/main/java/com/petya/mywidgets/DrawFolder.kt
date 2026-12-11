@@ -29,6 +29,41 @@ object DrawFolder {
         val cx = w / 2f
         val cy = h / 2f
         return when (v) {
+            // Авторская компоновка по наброску: две крупные иконки слева,
+            // восемь компактных справа. Все десять позиций имеют отдельные hit-area.
+            10 -> {
+                val big = min(h * 0.34f, w * 0.19f)
+                val small = min(h * 0.235f, w * 0.135f)
+                val left = w * 0.17f
+                val rightStart = w * 0.39f
+                val rightEnd = w * 0.91f
+                val xs = (0..2).map { rightStart + (rightEnd-rightStart) * it / 2f }
+                val ys = listOf(h*0.25f, h*0.50f, h*0.75f)
+                // The last row contains two icons; center the pair instead of leaving
+                // an apparently broken empty slot at the right edge.
+                val bottomXs = listOf(w * 0.56f, w * 0.82f)
+                listOf(cell(left, h*0.28f, big), cell(left, h*0.72f, big)) +
+                    listOf(cell(xs[0],ys[0],small),cell(xs[1],ys[0],small),cell(xs[2],ys[0],small),
+                        cell(xs[0],ys[1],small),cell(xs[1],ys[1],small),cell(xs[2],ys[1],small),
+                        cell(bottomXs[0],ys[2],small),cell(bottomXs[1],ys[2],small))
+            }
+            11 -> grid(pad, pad, w-pad, h-pad, 5, 2, 0.66f)
+            12 -> grid(pad, h*0.16f, w-pad, h*0.84f, 4, 2, 0.72f)
+            13 -> grid(w*0.12f, h*0.14f, w*0.88f, h*0.86f, 3, 3, 0.64f)
+            14 -> {
+                val side = min(w*0.23f, h*0.34f)
+                listOf(cell(w*.25f,h*.28f,side),cell(w*.75f,h*.28f,side),
+                    cell(w*.25f,h*.72f,side),cell(w*.75f,h*.72f,side))
+            }
+            15 -> grid(w*0.08f,h*0.18f,w*0.92f,h*0.82f,5,1,0.72f)
+            16 -> (0 until 8).map { val angle = -90f + it*45f; val p = pol(cx,cy,m*.34f,angle); cell(p.x,p.y,m*.19f) }
+            17 -> grid(w*.16f,h*.14f,w*.84f,h*.86f,2,4,0.70f)
+            18 -> {
+                val side=min(w*.24f,h*.32f)
+                listOf(cell(w*.22f,h*.25f,side),cell(w*.50f,h*.25f,side),cell(w*.78f,h*.25f,side),
+                    cell(w*.22f,h*.75f,side),cell(w*.50f,h*.75f,side),cell(w*.78f,h*.75f,side))
+            }
+            19 -> grid(w*.10f,h*.12f,w*.90f,h*.88f,3,3,0.58f)
             0 -> {
                 val gap = pad * 0.6f
                 val lw = (w - 2 * pad) * 0.33f

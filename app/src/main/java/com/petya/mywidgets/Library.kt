@@ -1,10 +1,14 @@
 package com.petya.mywidgets
 
 object Library {
+    // T_APPS оставлен только для совместимости со старыми сохранёнными виджетами.
+    // В новой библиотеке запуск приложений является режимом папки, а не отдельной категорией.
     val types = listOf(
         "Батарея", "Часы", "Аналоговые", "Погода", "Календарь", "Фото", "Заметка", "Счётчик дней", "Папки",
-        "Приложения", "Хранилище", "Оперативная память", "Подключение", "Фокус дня"
+        "Хранилище", "Оперативная память", "Подключение", "Фокус дня"
     )
+    val typeIds = listOf(T_BATTERY, T_CLOCK, T_ANALOG, T_WEATHER, T_CALENDAR, T_PHOTO, T_NOTE, T_DAYS,
+        T_FOLDER, T_STORAGE, T_MEMORY, T_CONNECTIVITY, T_FOCUS)
     const val VARIANTS = 20
 
     const val T_BATTERY = 0

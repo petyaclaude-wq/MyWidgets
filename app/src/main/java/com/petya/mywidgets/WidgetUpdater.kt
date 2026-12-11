@@ -139,7 +139,7 @@ object WidgetUpdater {
             }
             if (bmp != null) rv.setImageViewBitmap(R.id.lib_bg, bmp)
             rv.setOnClickPendingIntent(R.id.lib_root, openApp(ctx, id))
-            if (type == Library.T_APPS) bindApps(ctx, rv, id, w, h)
+            if (type == Library.T_APPS) bindApps(ctx, rv, id, w, h) // legacy widgets
             else if (type == Library.T_FOLDER) bindFolder(ctx, rv, id, variant, w, h)
             mgr.updateAppWidget(id, rv)
         }

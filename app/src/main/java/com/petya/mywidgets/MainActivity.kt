@@ -564,7 +564,8 @@ class MainActivity : Activity() {
                 Library.T_DAYS -> acts.add("Настроить" to { dayDialog(id) })
                 Library.T_FOLDER, Library.T_APPS -> acts.add("Приложения" to { appsDialog(id) })
             }
-            listBox.addView(row("${Library.types[type]} #$id", acts), lp(MATCH, WRAP, 10))
+            val typeName = Library.types.getOrNull(Library.typeIds.indexOf(type)) ?: "Виджет"
+            listBox.addView(row("$typeName #$id", acts), lp(MATCH, WRAP, 10))
         }
     }
 
@@ -632,7 +633,7 @@ class MainActivity : Activity() {
         })
 
         box.addView(label("Тип виджета"))
-        box.addView(chipRow(Library.types, chipBtns) { libType = it; styleChips(); rebuildGrid() })
+        box.addView(chipRow(Library.types, chipBtns) { libType = Library.typeIds[it]; styleChips(); rebuildGrid() })
         styleChips()
 
         val banner = card()
@@ -657,7 +658,7 @@ class MainActivity : Activity() {
 
     private fun styleChips() {
         for ((i, b) in chipBtns.withIndex()) {
-            if (i == libType) styleBtn(b, TONE, TONE2, 19) else styleBtn(b, 0x00000000, TONE2, 19)
+            if (Library.typeIds.getOrNull(i) == libType) styleBtn(b, TONE, TONE2, 19) else styleBtn(b, 0x00000000, TONE2, 19)
         }
     }
 
@@ -681,14 +682,15 @@ class MainActivity : Activity() {
             val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             for (k in 0 until 2) {
                 val idx = v + k
-                val previewHeight = if (libType == Library.T_APPS) (tw * 0.62f).toInt() else tw
+                val widePreview = libType == Library.T_APPS || (libType == Library.T_FOLDER && idx == 10)
+                val previewHeight = if (widePreview) (tw * 0.62f).toInt() else tw
                 val iv = ImageView(this).apply {
                     scaleType = ImageView.ScaleType.FIT_CENTER
                     setOnClickListener { onPreset(libType, idx) }
                 }
                 try {
-                    val previewW = if (libType == Library.T_APPS) 180 else 150
-                    val previewH = if (libType == Library.T_APPS) 110 else 150
+                    val previewW = if (widePreview) 180 else 150
+                    val previewH = if (widePreview) 110 else 150
                     iv.setImageBitmap(LibRender.render(this, 0, libType, idx, previewW, previewH))
                 } catch (_: Exception) {
                 }
@@ -712,10 +714,11 @@ class MainActivity : Activity() {
             return
         }
         Store.setPending(this, type, variant)
-        val provider = when (type) {
-            Library.T_APPS, Library.T_WEATHER, Library.T_PHOTO, Library.T_CALENDAR -> LibraryWidgetWide::class.java
-            Library.T_NOTE, Library.T_DAYS -> LibraryWidgetTall::class.java
-            Library.T_FOLDER -> LibraryWidgetLarge::class.java
+        val provider = when {
+            type == Library.T_FOLDER && variant == 10 -> LibraryWidgetWide::class.java
+            type in listOf(Library.T_WEATHER, Library.T_PHOTO, Library.T_CALENDAR) -> LibraryWidgetWide::class.java
+            type in listOf(Library.T_NOTE, Library.T_DAYS) -> LibraryWidgetTall::class.java
+            type == Library.T_FOLDER -> LibraryWidgetLarge::class.java
             else -> LibraryWidget::class.java
         }
         val sizeLabel = when (provider) {
@@ -972,7 +975,9 @@ class MainActivity : Activity() {
 
     private fun appsDialog(id: Int) {
         val sel = Store.apps(this, id).toMutableList()
-        val maxApps = if (Store.preset(this, id)?.type == Library.T_APPS) 10 else 11
+        val preset = Store.preset(this, id)
+        // Вариант папки с двумя крупными и восемью компактными иконками.
+        val maxApps = if (preset?.type == Library.T_FOLDER && (preset.variant ?: 0) == 10) 10 else 11
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(8), dp(12), dp(8))
@@ -1034,7 +1039,7 @@ class MainActivity : Activity() {
                 }, LinearLayout.LayoutParams(dp(40), dp(40)))
                 box.addView(line)
             }
-            if (sel.size < 11) {
+            if (sel.size < maxApps) {
                 box.addView(btn("+ Добавить приложения") { pickApps(sel, maxApps) { save(); redraw() } })
             } else {
                 box.addView(TextView(this).apply {
