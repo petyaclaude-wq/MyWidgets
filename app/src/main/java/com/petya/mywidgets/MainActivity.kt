@@ -1035,7 +1035,7 @@ class MainActivity : Activity() {
                 box.addView(line)
             }
             if (sel.size < 11) {
-                box.addView(btn("+ Добавить приложения") { pickApps(sel) { save(); redraw() } })
+                box.addView(btn("+ Добавить приложения") { pickApps(sel, maxApps) { save(); redraw() } })
             } else {
                 box.addView(TextView(this).apply {
                     text = "Папка заполнена. Убери приложение крестиком, чтобы добавить другое."
@@ -1054,7 +1054,7 @@ class MainActivity : Activity() {
             .show()
     }
 
-    private fun pickApps(sel: MutableList<String>, onDone: () -> Unit) {
+    private fun pickApps(sel: MutableList<String>, maxApps: Int, onDone: () -> Unit) {
         val pm = packageManager
         val room = maxApps - sel.size
         val list = pm.queryIntentActivities(
