@@ -55,6 +55,7 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 import java.util.Calendar
+import java.util.concurrent.Executors
 import kotlin.math.max
 
 @Suppress("DEPRECATION", "MissingPermission")
@@ -77,6 +78,8 @@ class MainActivity : Activity() {
     private lateinit var glassLabel: TextView
     private val tabBtns = mutableListOf<Button>()
     private val chipBtns = mutableListOf<Button>()
+    private val previewExecutor = Executors.newSingleThreadExecutor()
+    @Volatile private var previewGeneration = 0
     private var pendingBgId = 0
     private var libType = 0
     private var libTarget = 0
@@ -178,6 +181,12 @@ class MainActivity : Activity() {
         super.onResume()
         refreshStatus()
         rebuildList()
+    }
+
+    override fun onDestroy() {
+        previewGeneration++
+        previewExecutor.shutdownNow()
+        super.onDestroy()
     }
 
     // ---------- Стиль ----------
@@ -457,7 +466,7 @@ class MainActivity : Activity() {
                 .show()
         }, lp(MATCH, WRAP, 8))
         p.addView(TextView(this).apply {
-            text = "Копируются настройки, списки приложений и изображения. Android хранит расположение виджетов в лаунчере: уже размещённые останутся на своих текущих местах, а отсутствующие нужно добавить вручную — их сохранённые настройки подтянутся автоматически."
+            text = "Копируются настройки и изображения. Расположение виджетов на рабочем столе Android не переносится."
             textSize = 12f
             setTextColor(SUB)
             setPadding(dp(4), dp(6), dp(4), 0)
@@ -705,6 +714,7 @@ class MainActivity : Activity() {
     }
 
     private fun rebuildGrid() {
+        val generation = ++previewGeneration
         gridBox.removeAllViews()
         val gap = dp(10)
         val tw = (resources.displayMetrics.widthPixels - dp(40) - gap) / 2
@@ -717,18 +727,26 @@ class MainActivity : Activity() {
                 val previewHeight = when (profile) {
                     "wide" -> (tw * 0.62f).toInt()
                     "tall" -> (tw * 1.34f).toInt()
-                    "folder42" -> (tw * 0.62f).toInt()
+                    "folder24" -> (tw * 2.16f).toInt()
                     else -> tw
                 }
                 val iv = ImageView(this).apply {
                     scaleType = ImageView.ScaleType.FIT_CENTER
                     setOnClickListener { onPreset(libType, idx) }
                 }
-                try {
-                    val previewW = when (profile) { "wide", "folder42" -> 180; "tall" -> 110; else -> 150 }
-                    val previewH = when (profile) { "wide", "folder42" -> 110; "tall" -> 180; else -> 150 }
-                    iv.setImageBitmap(LibRender.render(this, 0, libType, idx, previewW, previewH))
-                } catch (_: Exception) {
+                val previewW = when (profile) { "wide" -> 180; "tall", "folder24" -> 110; else -> 150 }
+                val previewH = when (profile) { "wide" -> 110; "tall" -> 180; "folder24" -> 240; else -> 150 }
+                val type = libType
+                previewExecutor.execute {
+                    if (generation != previewGeneration || isFinishing) return@execute
+                    val bitmap = try { LibRender.render(this, 0, type, idx, previewW, previewH) } catch (_: Exception) { null }
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed && generation == previewGeneration && iv.parent != null) {
+                            iv.setImageBitmap(bitmap)
+                        } else {
+                            bitmap?.recycle()
+                        }
+                    }
                 }
                 line.addView(iv, LinearLayout.LayoutParams(tw, previewHeight).apply { if (k == 0) rightMargin = gap })
             }
@@ -754,7 +772,7 @@ class MainActivity : Activity() {
         val provider = when (Library.preferredProfile(type, variant)) {
             "wide" -> LibraryWidgetWide::class.java
             "tall" -> LibraryWidgetTall::class.java
-            "folder42" -> LibraryWidgetFolder24::class.java
+            "folder24" -> LibraryWidgetFolder24::class.java
             "large" -> LibraryWidgetLarge::class.java
             else -> LibraryWidget::class.java
         }
@@ -762,7 +780,7 @@ class MainActivity : Activity() {
             LibraryWidgetWide::class.java -> "3×2"
             LibraryWidgetLarge::class.java -> "4×4"
             LibraryWidgetTall::class.java -> "2×3"
-            LibraryWidgetFolder24::class.java -> "4×2"
+            LibraryWidgetFolder24::class.java -> "2×4"
             else -> "2×2"
         }
         val mgr = AppWidgetManager.getInstance(this)
@@ -1628,10 +1646,10 @@ class MainActivity : Activity() {
                     "wide" -> "library_wide"
                     "tall" -> "library_tall"
                     "large" -> "library_large"
-                    "folder42" -> "library_folder24"
+                    "folder24" -> "library_folder24"
                     else -> "library_square"
                 }
-                // Совместимость со старыми архивами: ключ группы library_folder24 сохранён.
+                // Совместимость с экземплярами папки, созданными до профиля 2×4.
                 if (group == "library_folder24" && current["library_folder24"]?.isEmpty() != false &&
                     current["library_wide"]?.isEmpty() == false) group = "library_wide"
                 groups.getOrPut(group) { mutableListOf() }.add(oldId)
@@ -1650,7 +1668,7 @@ class MainActivity : Activity() {
         val mapping = linkedMapOf<Int, Int>()
         val pending = linkedMapOf<String, List<Int>>()
         // Preserve IDs still used by a compatible provider. Legacy backups did not
-        // store provider names; folder presets use the new 4×2 auto profile.
+        // store provider names; their old folder presets can now be inferred as 2×4
         // even though the live widget still belongs to another library-size provider.
         // Do not match across unrelated providers (for example, a reused photo ID).
         val allOldIds = oldGroups.values.flatten().distinct()
@@ -1660,7 +1678,7 @@ class MainActivity : Activity() {
         } else emptySet()
         for (oldId in allOldIds) {
             val oldGroup = oldGroups.entries.firstOrNull { oldId in it.value }?.key ?: continue
-            val compatibleIds = currentGroups[oldGroup]?.toList().orEmpty().toSet().toMutableSet()
+            val compatibleIds = currentGroups[oldGroup].orEmpty().toSet().toMutableSet()
             if (manifest == null && oldGroup == "library_folder24") {
                 compatibleIds.addAll(legacyLibraryCurrentIds)
             }
@@ -1670,7 +1688,7 @@ class MainActivity : Activity() {
 
         // Then pair removed IDs with newly created widgets of the same provider type.
         for ((group, oldIds) in oldGroups) {
-            val available = currentGroups[group]?.toList().orEmpty().filterNot { it in claimedCurrent }.sorted()
+            val available = currentGroups[group].orEmpty().filterNot { it in claimedCurrent }.sorted()
             val unmatchedOld = oldIds.filterNot { it in mapping }
             for ((oldId, newId) in unmatchedOld.zip(available)) {
                 mapping[oldId] = newId

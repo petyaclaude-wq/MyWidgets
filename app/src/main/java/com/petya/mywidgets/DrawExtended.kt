@@ -382,18 +382,9 @@ object DrawExtended {
     }
 
     private fun drawWrapped(q:Q,text:String,l:Float,t:Float,w:Float,h:Float,size:Float,color:Int,italic:Boolean=false){
-        val tp=TextPaint(Paint.ANTI_ALIAS_FLAG).apply{this.color=color;textSize=size * WidgetTextScale.current();typeface=android.graphics.Typeface.create("sans-serif",if(italic)android.graphics.Typeface.ITALIC else android.graphics.Typeface.NORMAL)}
-        val layout=StaticLayout.Builder.obtain(text,0,text.length,tp,w.toInt().coerceAtLeast(10))
-            .setAlignment(Layout.Alignment.ALIGN_NORMAL)
-            .setIncludePad(false)
-            .setMaxLines(max(1,(h/(size*1.25f)).toInt()))
-            .setEllipsize(TextUtils.TruncateAt.END)
-            .build()
-        q.c.save()
-        q.c.clipRect(l,t,l+w,t+h)
-        q.c.translate(l,t)
-        layout.draw(q.c)
-        q.c.restore()
+        val tp=TextPaint(Paint.ANTI_ALIAS_FLAG).apply{this.color=color;textSize=size;typeface=android.graphics.Typeface.create("sans-serif",if(italic)android.graphics.Typeface.ITALIC else android.graphics.Typeface.NORMAL)}
+        val layout=StaticLayout.Builder.obtain(text,0,text.length,tp,w.toInt().coerceAtLeast(10)).setAlignment(Layout.Alignment.ALIGN_NORMAL).setMaxLines(max(1,(h/(size*1.25f)).toInt())).setEllipsize(TextUtils.TruncateAt.END).build()
+        q.c.save();q.c.translate(l,t);layout.draw(q.c);q.c.restore()
     }
 
     private fun days(q: Q,k:Int){
@@ -457,29 +448,29 @@ object DrawExtended {
         val d=metricData(q,kind);val c=q.c;val fg=q.t.fg;val a=q.t.accent;val m=q.m;val f=d.fraction.coerceIn(0f,1f);val v0=d.value
         when(v){
             0->{c.txt(v0,q.cx,q.h*.40f,textP(fg,m*.28f,1));c.txt(d.title,q.cx,q.h*.62f,textP(a,m*.085f,2));progress(q,q.w*.12f,q.h*.76f,q.w*.76f,f,.055f)}
-            1->{ring(c,q.cx,q.cy,m*.32f,m*.07f,f,a,fg);c.txt(v0,q.cx,q.cy,textP(fg,m*.14f,2));c.txt(d.sub,q.cx,q.h*.84f,textP(alphaOf(fg,.65f),m*.065f))}
+            1->{ring(c,q.cx,q.h*.45f,m*.25f,m*.055f,f,a,fg);c.txt(v0,q.cx,q.h*.45f,textP(fg,m*.14f,2));c.txt(d.sub,q.cx,q.h*.82f,textP(alphaOf(fg,.65f),m*.065f),q.w*.72f)}
             2->{c.rrect(q.w*.08f,q.h*.12f,q.w*.92f,q.h*.88f,m*.08f,fillP(alphaOf(a,.12f)));c.txt(d.title,q.cx,q.h*.26f,textP(alphaOf(fg,.70f),m*.08f,2));c.txt(v0,q.cx,q.h*.53f,textP(fg,m*.28f,1));c.txt(d.sub,q.cx,q.h*.70f,textP(alphaOf(fg,.65f),m*.07f));progress(q,q.w*.18f,q.h*.79f,q.w*.64f,f,.04f)}
             3->{c.txt(d.title,q.w*.12f,q.h*.22f,textP(a,m*.075f,2,Paint.Align.LEFT));c.txt(v0,q.w*.12f,q.h*.50f,textP(fg,m*.28f,1,Paint.Align.LEFT));c.txt(d.sub,q.w*.12f,q.h*.69f,textP(alphaOf(fg,.62f),m*.07f,0,Paint.Align.LEFT));c.drawLine(q.w*.12f,q.h*.80f,q.w*.88f,q.h*.80f,strokeP(alphaOf(fg,.18f),m*.01f));c.drawCircle(q.w*.82f,q.h*.47f,m*.08f,fillP(a))}
-            4->{val cols=10;val gap=q.w*.018f;val bw=(q.w*.78f-gap*(cols-1))/cols;for(i in 0 until cols){val h0=m*(.12f+.23f*((i+1)/10f));val x=q.w*.11f+i*(bw+gap);c.rrect(x,q.h*.70f-h0,x+bw,q.h*.70f,m*.02f,fillP(if(i<=(f*10).toInt())a else alphaOf(fg,.12f)))};c.txt(v0,q.cx,q.h*.35f,textP(fg,m*.25f,1));c.txt(d.title,q.cx,q.h*.52f,textP(alphaOf(fg,.65f),m*.07f,2))}
-            5->{val r=m*.34f;val rect=RectF(q.cx-r,q.h*.65f-r,q.cx+r,q.h*.65f+r);c.drawArc(rect,180f,180f,false,strokeP(alphaOf(fg,.15f),m*.07f));c.drawArc(rect,180f,180f*f,false,strokeP(a,m*.07f));c.txt(v0,q.cx,q.h*.48f,textP(fg,m*.23f,2));c.txt(d.title,q.cx,q.h*.20f,textP(alphaOf(fg,.65f),m*.08f,2))}
-            6->{val gap=q.w*.025f;val bw=(q.w*.82f-gap)/2;for(i in 0..1){val x=q.w*.08f+i*(bw+gap);c.rrect(x,q.h*.20f,x+bw,q.h*.80f,m*.06f,fillP(alphaOf(if(i==0)a else fg,.12f)));c.txt(if(i==0)d.title else d.status,x+bw/2,q.h*.36f,textP(alphaOf(fg,.6f),m*.065f,2));c.txt(if(i==0)v0 else d.sub,x+bw/2,q.h*.58f,textP(fg,m*.11f,2))}}
+            4->{val cols=10;val gap=q.w*.018f;val bw=(q.w*.78f-gap*(cols-1))/cols;for(i in 0 until cols){val h0=m*(.09f+.15f*((i+1)/10f));val x=q.w*.11f+i*(bw+gap);c.rrect(x,q.h*.76f-h0,x+bw,q.h*.76f,m*.02f,fillP(if(i<=(f*10).toInt())a else alphaOf(fg,.12f)))};c.txt(v0,q.cx,q.h*.30f,textP(fg,m*.25f,1));c.txt(d.title,q.cx,q.h*.46f,textP(alphaOf(fg,.65f),m*.07f,2))}
+            5->{val r=m*.23f;val cy=q.h*.70f;val rect=RectF(q.cx-r,cy-r,q.cx+r,cy+r);c.drawArc(rect,180f,180f,false,strokeP(alphaOf(fg,.15f),m*.055f));c.drawArc(rect,180f,180f*f,false,strokeP(a,m*.055f));c.txt(v0,q.cx,q.h*.38f,textP(fg,m*.21f,2),q.w*.70f);c.txt(d.title,q.cx,q.h*.18f,textP(alphaOf(fg,.65f),m*.075f,2))}
+            6->{val gap=q.w*.025f;val bw=(q.w*.82f-gap)/2;for(i in 0..1){val x=q.w*.08f+i*(bw+gap);c.rrect(x,q.h*.20f,x+bw,q.h*.80f,m*.06f,fillP(alphaOf(if(i==0)a else fg,.12f)));c.txt(if(i==0)d.title else d.status,x+bw/2,q.h*.36f,textP(alphaOf(fg,.6f),m*.065f,2),bw*.86f);c.txt(if(i==0)v0 else d.sub,x+bw/2,q.h*.58f,textP(fg,m*.11f,2),bw*.86f)}}
             7->{c.txt(d.status.uppercase(),q.cx,q.h*.22f,textP(a,m*.075f,2));c.txt(v0,q.cx,q.h*.52f,textP(fg,m*.30f,1));c.txt(d.sub,q.cx,q.h*.70f,textP(alphaOf(fg,.65f),m*.07f));c.drawLine(q.w*.18f,q.h*.82f,q.w*.82f,q.h*.82f,strokeP(alphaOf(fg,.18f),m*.012f))}
             8->{val x=q.w*.22f;c.rrect(x,q.h*.18f,x+m*.12f,q.h*.82f,m*.06f,fillP(alphaOf(fg,.12f)));c.rrect(x,q.h*(.82f-.64f*f),x+m*.12f,q.h*.82f,m*.06f,fillP(a));c.txt(v0,q.w*.66f,q.h*.46f,textP(fg,m*.22f,1));c.txt(d.title,q.w*.66f,q.h*.64f,textP(alphaOf(fg,.65f),m*.07f,2))}
             9->{c.txt(d.title,q.cx,q.h*.18f,textP(alphaOf(fg,.65f),m*.08f,2));c.txt(v0,q.cx,q.h*.50f,textP(fg,m*.31f,1));val count=8;for(i in 0 until count){val x=q.w*(.16f+i*.097f);c.drawCircle(x,q.h*.77f,m*.025f,fillP(if(i<(f*count).toInt())a else alphaOf(fg,.14f)))};c.txt(d.sub,q.cx,q.h*.90f,textP(alphaOf(fg,.60f),m*.06f))}
             10->{ // Большой боковой акцент, число сдвинуто вправо
-                c.rrect(q.w*.08f,q.h*.14f,q.w*.30f,q.h*.86f,m*.06f,fillP(a));c.txt(if(kind==2)"◎" else "◉",q.w*.19f,q.cy,textP(0xFFFFFFFF.toInt(),m*.18f,2));c.txt(v0,q.w*.64f,q.h*.46f,textP(fg,m*.23f,1));c.txt(d.title,q.w*.64f,q.h*.64f,textP(alphaOf(fg,.65f),m*.07f,2))
+                c.rrect(q.w*.08f,q.h*.14f,q.w*.30f,q.h*.86f,m*.06f,fillP(a));c.txt(if(kind==2)"◎" else "◉",q.w*.19f,q.cy,textP(0xFFFFFFFF.toInt(),m*.18f,2));c.txt(v0,q.w*.67f,q.h*.46f,textP(fg,m*.20f,1),q.w*.48f);c.txt(d.title,q.w*.67f,q.h*.64f,textP(alphaOf(fg,.65f),m*.065f,2),q.w*.48f)
             }
             11->{ // Две строки данных с круговым индикатором
-                title(q,d.title,q.h*.16f);ring(c,q.w*.28f,q.h*.55f,m*.20f,m*.045f,f,a,fg);c.txt("${(f*100).toInt()}%",q.w*.28f,q.h*.55f,textP(fg,m*.11f,2));c.txt(v0,q.w*.67f,q.h*.48f,textP(fg,m*.20f,1));c.txt(d.sub,q.w*.67f,q.h*.68f,textP(alphaOf(fg,.62f),m*.065f))
+                title(q,d.title,q.h*.16f);ring(c,q.w*.25f,q.h*.55f,m*.18f,m*.04f,f,a,fg);c.txt("${(f*100).toInt()}%",q.w*.25f,q.h*.55f,textP(fg,m*.10f,2),q.w*.30f);c.txt(v0,q.w*.70f,q.h*.46f,textP(fg,m*.18f,1),q.w*.48f);c.txt(d.sub,q.w*.70f,q.h*.67f,textP(alphaOf(fg,.62f),m*.06f),q.w*.48f)
             }
             12->{ // Карточка с тремя цветными столбцами
-                val labels=listOf(d.title,d.status,d.sub);for(i in 0..2){val x=q.w*(.08f+i*.30f);c.rrect(x,q.h*.20f,x+q.w*.24f,q.h*.80f,m*.05f,fillP(alphaOf(if(i==1)a else fg,.09f)));c.drawCircle(x+q.w*.12f,q.h*.38f,m*.045f,fillP(if(i==0)a else alphaOf(fg,.4f)));c.txt(labels[i].take(13),x+q.w*.12f,q.h*.63f,textP(fg,m*.058f,2))};c.txt(v0,q.cx,q.h*.91f,textP(a,m*.07f,2))
+                val labels=listOf(d.title,d.status,d.sub);for(i in 0..2){val x=q.w*(.08f+i*.30f);c.rrect(x,q.h*.20f,x+q.w*.24f,q.h*.80f,m*.05f,fillP(alphaOf(if(i==1)a else fg,.09f)));c.drawCircle(x+q.w*.12f,q.h*.38f,m*.045f,fillP(if(i==0)a else alphaOf(fg,.4f)));c.txt(labels[i].take(13),x+q.w*.12f,q.h*.63f,textP(fg,m*.058f,2),q.w*.22f)};c.txt(v0,q.cx,q.h*.91f,textP(a,m*.07f,2),q.w*.72f)
             }
             13->{ // Полукольцо сверху и отдельная подпись снизу
-                val r=m*.34f;val rect=RectF(q.cx-r,q.h*.58f-r,q.cx+r,q.h*.58f+r);c.drawArc(rect,180f,180f,false,strokeP(alphaOf(fg,.12f),m*.055f));c.drawArc(rect,180f,180f*f,false,strokeP(a,m*.055f));c.txt(v0,q.cx,q.h*.43f,textP(fg,m*.18f,2));c.txt(d.status,q.cx,q.h*.83f,textP(alphaOf(fg,.65f),m*.07f))
+                val r=m*.23f;val cy=q.h*.70f;val rect=RectF(q.cx-r,cy-r,q.cx+r,cy+r);c.drawArc(rect,180f,180f,false,strokeP(alphaOf(fg,.12f),m*.045f));c.drawArc(rect,180f,180f*f,false,strokeP(a,m*.045f));c.txt(v0,q.cx,q.h*.38f,textP(fg,m*.18f,2),q.w*.70f);c.txt(d.status,q.cx,q.h*.88f,textP(alphaOf(fg,.65f),m*.065f,2),q.w*.70f)
             }
             14->{ // Вертикальная карточка-список из трёх строк
-                val rows=listOf(d.title to v0,d.status to d.sub,"Загрузка" to "${(f*100).toInt()}%");for(i in rows.indices){val y=q.h*(.28f+i*.23f);c.txt(rows[i].first,q.w*.15f,y,textP(alphaOf(fg,.58f),m*.065f,2,Paint.Align.LEFT));c.txt(rows[i].second,q.w*.85f,y,textP(fg,m*.075f,2,Paint.Align.RIGHT));c.drawLine(q.w*.14f,y+m*.08f,q.w*.86f,y+m*.08f,strokeP(alphaOf(fg,.14f),m*.006f))}
+                val rows=listOf(d.title to v0,d.status to d.sub,"Загрузка" to "${(f*100).toInt()}%");for(i in rows.indices){val y=q.h*(.28f+i*.23f);c.txt(rows[i].first,q.w*.15f,y,textP(alphaOf(fg,.58f),m*.065f,2,Paint.Align.LEFT),q.w*.32f);c.txt(rows[i].second,q.w*.85f,y,textP(fg,m*.075f,2,Paint.Align.RIGHT),q.w*.32f);c.drawLine(q.w*.14f,y+m*.08f,q.w*.86f,y+m*.08f,strokeP(alphaOf(fg,.14f),m*.006f))}
             }
             15->{ // Плотная матрица из двадцати ячеек
                 c.txt(v0,q.cx,q.h*.27f,textP(fg,m*.22f,1));val n=20;for(i in 0 until n){val x=q.w*.16f+(i%10)*q.w*.075f;val y=q.h*.54f+(i/10)*m*.12f;c.rrect(x,y,x+q.w*.045f,y+m*.065f,m*.012f,fillP(if(i<(f*n).toInt())a else alphaOf(fg,.12f)))};c.txt(d.title,q.cx,q.h*.86f,textP(alphaOf(fg,.65f),m*.07f,2))
@@ -488,7 +479,7 @@ object DrawExtended {
                 c.rrect(q.w*.13f,q.h*.27f,q.w*.87f,q.h*.70f,m*.20f,fillP(alphaOf(a,.18f)));c.txt(v0,q.cx,q.h*.48f,textP(fg,m*.23f,2));progress(q,q.w*.20f,q.h*.78f,q.w*.60f,f,.035f,a);title(q,d.title,q.h*.16f)
             }
             17->{ // Круглая шкала слева и две строки справа
-                c.drawCircle(q.w*.27f,q.cy,m*.20f,fillP(alphaOf(a,.14f)));ring(c,q.w*.27f,q.cy,m*.19f,m*.035f,f,a,fg);c.txt("${(f*100).toInt()}%",q.w*.27f,q.cy,textP(fg,m*.085f,2));c.txt(v0,q.w*.68f,q.h*.46f,textP(fg,m*.18f,1));c.txt(d.sub,q.w*.68f,q.h*.65f,textP(alphaOf(fg,.62f),m*.06f))
+                c.drawCircle(q.w*.25f,q.cy,m*.17f,fillP(alphaOf(a,.14f)));ring(c,q.w*.25f,q.cy,m*.16f,m*.03f,f,a,fg);c.txt("${(f*100).toInt()}%",q.w*.25f,q.cy,textP(fg,m*.075f,2),q.w*.28f);c.txt(v0,q.w*.70f,q.h*.46f,textP(fg,m*.17f,1),q.w*.48f);c.txt(d.sub,q.w*.70f,q.h*.65f,textP(alphaOf(fg,.62f),m*.055f),q.w*.48f)
             }
             18->{ // Выделенный статус в шапке и крупное значение
                 c.rrect(q.w*.08f,q.h*.12f,q.w*.92f,q.h*.32f,m*.06f,fillP(alphaOf(a,.20f)));c.txt(d.status.uppercase(),q.cx,q.h*.22f,textP(fg,m*.07f,2));c.txt(v0,q.cx,q.h*.57f,textP(fg,m*.27f,1));c.txt(d.title,q.cx,q.h*.78f,textP(alphaOf(fg,.65f),m*.07f,2));

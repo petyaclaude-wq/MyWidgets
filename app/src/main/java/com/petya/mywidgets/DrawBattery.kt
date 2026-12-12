@@ -71,17 +71,18 @@ object DrawBattery {
                 c.txt(label, q.cx, q.h * 0.86f, textP(dim, m * 0.1f))
             }
             4 -> { // вертикальная батарейка
-                val bh = q.h * 0.7f
-                val bw = bh * 0.45f
-                val l = q.w * 0.16f
-                val t = q.cy - bh / 2 + m * 0.02f
+                // Keep the cell inside its own column in tall, narrow widget profiles.
+                val bw = minOf(q.w * 0.34f, q.h * 0.48f * 0.45f)
+                val bh = bw / 0.45f
+                val l = q.w * 0.10f
+                val t = q.cy - bh / 2
                 c.rrect(l + bw * 0.3f, t - m * 0.04f, l + bw * 0.7f, t, m * 0.015f, fillP(fg))
                 c.rrect(l, t, l + bw, t + bh, bw * 0.2f, strokeP(fg, m * 0.03f))
                 val pad = m * 0.04f
                 val fh = (bh - 2 * pad) * f
                 c.rrect(l + pad, t + bh - pad - fh, l + bw - pad, t + bh - pad, bw * 0.12f, fillP(col))
-                c.txt("$pct", q.w * 0.66f, q.cy - m * 0.06f, textP(fg, m * 0.36f, 1))
-                c.txt("% $label", q.w * 0.66f, q.cy + m * 0.2f, textP(dim, m * 0.1f))
+                c.txt("$pct%", q.w * 0.72f, q.cy - m * 0.06f, textP(fg, minOf(m * 0.30f, q.w * 0.30f), 1), q.w * 0.44f)
+                c.txt(label, q.w * 0.72f, q.cy + m * 0.18f, textP(dim, minOf(m * 0.09f, q.w * 0.09f)), q.w * 0.44f)
             }
             5 -> { // круг и тонкое кольцо
                 q.circleBg()

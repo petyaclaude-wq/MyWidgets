@@ -16,23 +16,6 @@ import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.cos
 
-/** Per-widget text scale for one synchronous bitmap render. */
-object WidgetTextScale {
-    private val local = ThreadLocal<Float>()
-
-    fun current(): Float = (local.get() ?: 1f).coerceIn(0.75f, 1.35f)
-
-    fun enter(value: Float): Float {
-        val previous = current()
-        local.set(value.coerceIn(0.75f, 1.35f))
-        return previous
-    }
-
-    fun restore(previous: Float) {
-        local.set(previous)
-    }
-}
-
 class Theme(val bg: Int, val fg: Int, val accent: Int)
 
 /** Всё, что нужно рисовальщику одного виджета. */
@@ -68,7 +51,7 @@ fun strokeP(color: Int, w: Float): Paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
 fun textP(color: Int, size: Float, weight: Int = 0, align: Paint.Align = Paint.Align.CENTER): Paint =
     Paint(Paint.ANTI_ALIAS_FLAG).apply {
         this.color = color
-        textSize = size * WidgetTextScale.current()
+        textSize = size
         textAlign = align
         typeface = when (weight) {
             1 -> Typeface.create("sans-serif-light", Typeface.NORMAL)
@@ -78,25 +61,24 @@ fun textP(color: Int, size: Float, weight: Int = 0, align: Paint.Align = Paint.A
         }
     }
 
-/** Текст, вертикально центрированный по y; длинные подписи автоматически вписываются в макет. */
+/** Текст, вертикально центрированный по y; координаты задаются макетом и не сдвигаются автоматически. */
 fun Canvas.txt(s: String, x: Float, y: Float, p: Paint, requestedMaxWidth: Float? = null) {
     if (s.isEmpty()) return
     val paint = Paint(p)
     val cw = width.toFloat().coerceAtLeast(1f)
-    val ch = height.toFloat().coerceAtLeast(1f)
     val margin = cw * 0.035f
     val hardMaxWidth = (cw - margin * 2f).coerceAtLeast(1f)
     val automaticMaxWidth = when (paint.textAlign) {
         Paint.Align.LEFT -> cw - x - margin
         Paint.Align.RIGHT -> x - margin
         else -> {
-            // Ограничиваем центрированный текст свободным местом по обе стороны от якоря.
+            // Для центрированного текста учитываем реальное свободное место с обеих сторон.
+            // Это не даёт длинной подписи, поставленной у края, уйти за границу виджета.
             2f * minOf(x - margin, cw - x - margin)
         }
-    }.coerceAtLeast(1f).coerceAtMost(hardMaxWidth)
-    // Запрошенная ширина не должна выводить текст за границы его реальной области.
-    val maxWidth = minOf(requestedMaxWidth?.coerceAtLeast(1f) ?: automaticMaxWidth, automaticMaxWidth)
-        .coerceAtLeast(1f)
+    }
+    val maxWidth = (requestedMaxWidth ?: automaticMaxWidth)
+        .coerceIn(minOf(cw * 0.08f, hardMaxWidth), hardMaxWidth)
     var text = s
     val originalSize = paint.textSize
     var measured = paint.measureText(text)
@@ -104,22 +86,12 @@ fun Canvas.txt(s: String, x: Float, y: Float, p: Paint, requestedMaxWidth: Float
         paint.textSize = (originalSize * (maxWidth / measured)).coerceAtLeast(7f)
         measured = paint.measureText(text)
         while (measured > maxWidth && text.length > 1) {
-            text = text.dropLast(1).trimEnd() + "…"
-            measured = paint.measureText(text)
-        }
-        if (measured > maxWidth) {
-            val ellipsisWidth = paint.measureText("…").coerceAtLeast(1f)
-            paint.textSize = (paint.textSize * maxWidth / ellipsisWidth).coerceAtLeast(1f)
-            text = "…"
+            text = text.dropLast(if (text.length > 2) 2 else 1) + "…"
             measured = paint.measureText(text)
         }
     }
     val fm = paint.fontMetrics
     val centerOffset = -(fm.ascent + fm.descent) / 2f
-    // Не перемещаем подписи к краям Canvas: каждая композиция задаёт собственные
-    // координаты. Принудительный clamp здесь сдвигал строки относительно иконок,
-    // карточек и соседних подписей, особенно в компактных/широких макетах.
-    // Длинный текст уже ограничен по ширине выше; точка x/y остаётся авторской.
     drawText(text, x, y + centerOffset, paint)
 }
 

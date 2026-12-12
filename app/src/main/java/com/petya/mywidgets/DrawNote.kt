@@ -18,13 +18,12 @@ object DrawNote {
     ): StaticLayout {
         val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             this.color = color
-            textSize = size * WidgetTextScale.current()
+            textSize = size
             typeface = Typeface.create("sans-serif", if (italic) Typeface.ITALIC else Typeface.NORMAL)
         }
         val lines = max(1, (h / (size * 1.25f)).toInt())
         return StaticLayout.Builder.obtain(text, 0, text.length, tp, w.toInt().coerceAtLeast(10))
             .setAlignment(align)
-            .setIncludePad(false)
             .setMaxLines(lines)
             .setEllipsize(TextUtils.TruncateAt.END)
             .build()
