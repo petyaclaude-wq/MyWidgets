@@ -24,9 +24,9 @@ object DrawCalendar {
         val hh = h * 0.11f
         val cw = w / 7f
         val ch = (h - th - hh) / rows
-        if (title) c.txt("${MONTHS[cc.get(Calendar.MONTH)]} ${cc.get(Calendar.YEAR)}", l + w / 2f, t + th / 2f, textP(fg, th * 0.6f * scale, 2))
+        if (title) c.txt("${MONTHS[cc.get(Calendar.MONTH)]} ${cc.get(Calendar.YEAR)}", l + w / 2f, t + th / 2f, textP(fg, th * 0.6f * scale, 2), w * 0.94f)
         val hp = textP(alphaOf(fg, 0.6f), hh * 0.6f * scale)
-        for (i in 0 until 7) c.txt(DAYS_SHORT[i], l + cw * (i + 0.5f), t + th + hh / 2f, hp)
+        for (i in 0 until 7) c.txt(DAYS_SHORT[i], l + cw * (i + 0.5f), t + th + hh / 2f, hp, cw * 0.88f)
         val s = min(cw, ch) * 0.5f * scale
         val dp = textP(fg, s)
         val tp = textP(0xFFFFFFFF.toInt(), s, 3)
@@ -36,9 +36,9 @@ object DrawCalendar {
             val y = t + th + hh + ch * (idx / 7 + 0.5f)
             if (d == today) {
                 c.drawCircle(x, y, min(cw, ch) * 0.46f, fillP(q.t.accent))
-                c.txt("$d", x, y, tp)
+                c.txt("$d", x, y, tp, cw * 0.88f)
             } else {
-                c.txt("$d", x, y, dp)
+                c.txt("$d", x, y, dp, cw * 0.88f)
             }
         }
     }
@@ -149,8 +149,8 @@ object DrawCalendar {
                     val y = pad + rh * (i + 0.5f)
                     if (i == dow) c.rrect(pad, y - rh * 0.46f, q.w - pad, y + rh * 0.46f, rh * 0.3f, fillP(acc))
                     val col = if (i == dow) white else fg
-                    c.txt(DAYS_FULL[i], pad * 1.6f, y, textP(col, rh * 0.5f, if (i == dow) 2 else 0, left))
-                    c.txt("${cc.get(Calendar.DAY_OF_MONTH)}", q.w - pad * 1.6f, y, textP(col, rh * 0.55f, 2, Paint.Align.RIGHT))
+                    c.txt(DAYS_FULL[i], pad * 1.6f, y, textP(col, rh * 0.5f, if (i == dow) 2 else 0, left), q.w * 0.62f)
+                    c.txt("${cc.get(Calendar.DAY_OF_MONTH)}", q.w - pad * 1.6f, y, textP(col, rh * 0.55f, 2, Paint.Align.RIGHT), q.w * 0.18f)
                     cc.add(Calendar.DAY_OF_MONTH, 1)
                 }
             }
