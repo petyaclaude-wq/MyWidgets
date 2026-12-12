@@ -98,7 +98,7 @@ object DrawExtended {
             4 -> { // Боковой разрез: крупный процент и вертикальная шкала
                 // Процент — единый текстовый блок: отдельные «число» и «%» пересекались
                 // при трёхзначном значении и на узких tall-профилях.
-                c.txt("$pct%",q.w*.38f,q.h*.47f,textP(fg,m*.34f,1),q.w*.58f)
+                c.txt("$pct%",q.w*.38f,q.h*.47f,textP(fg,m*.28f,1),q.w*.58f)
                 val x=q.w*.83f; val top=q.h*.20f; val bottom=q.h*.78f
                 c.rrect(x-m*.055f,top,x+m*.055f,bottom,m*.05f,strokeP(alphaOf(fg,.4f),m*.018f))
                 c.rrect(x-m*.035f,bottom-(bottom-top-.04f*m)*f,x+m*.035f,bottom-.02f*m,m*.03f,fillP(col))
@@ -229,7 +229,7 @@ object DrawExtended {
         }
         // Цифровое время вынесено в свободную верхнюю полосу. Раньше оно
         // накладывалось на нижнюю подпись даты/минут в нескольких вариантах.
-        title(q,"${two(h)}:${two(m)}",q.h*.09f,.065f)
+        title(q,"${two(h)}:${two(m)}",q.h*.07f,.065f)
     }
 
     private fun hand(c: Canvas,cx:Float,cy:Float,r:Float,deg:Float,color:Int,width:Float){val p=pol(cx,cy,r,deg);c.drawLine(cx,cy,p.x,p.y,strokeP(color,width))}
