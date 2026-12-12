@@ -550,6 +550,31 @@ class MainActivity : Activity() {
         return box
     }
 
+    private fun openWidgetAppearanceEditor(id: Int) {
+        val preset = Store.preset(this, id)
+        if (preset != null) {
+            elementEditorDialog(id)
+            return
+        }
+
+        val isFolder = widgetIds(FolderWidget::class.java).contains(id)
+        val options = if (isFolder) {
+            arrayOf("Цвет", "Фон", "Порядок приложений")
+        } else {
+            arrayOf("Цвет", "Фото / фон")
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Редактор оформления")
+            .setItems(options) { _, which ->
+                when (which) {
+                    0 -> colorDialog(id)
+                    1 -> bgDialog(id)
+                    2 -> if (isFolder) appsDialog(id)
+                }
+            }
+            .show()
+    }
+
     private fun rebuildList() {
         listBox.removeAllViews()
         val folders = widgetIds(FolderWidget::class.java)
@@ -572,7 +597,8 @@ class MainActivity : Activity() {
                     listOf<Pair<String, () -> Unit>>(
                         "Цвет" to { colorDialog(id) },
                         "Фото" to { bgDialog(id) },
-                        "Приложения" to { appsDialog(id) }
+                        "Приложения" to { appsDialog(id) },
+                        "Редактор оформления" to { openWidgetAppearanceEditor(id) }
                     )
                 ),
                 lp(MATCH, WRAP, 10)
@@ -584,7 +610,8 @@ class MainActivity : Activity() {
                     "Фото и часы #$id",
                     listOf<Pair<String, () -> Unit>>(
                         "Цвет" to { colorDialog(id) },
-                        "Фото" to { bgDialog(id) }
+                        "Фото" to { bgDialog(id) },
+                        "Редактор оформления" to { openWidgetAppearanceEditor(id) }
                     )
                 ),
                 lp(MATCH, WRAP, 10)
