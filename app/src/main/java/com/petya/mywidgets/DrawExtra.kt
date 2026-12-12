@@ -28,16 +28,16 @@ object DrawExtra {
     fun appRects(w: Float, h: Float): List<RectF> {
         val m = min(w, h)
         val leftX = w * 0.18f
-        val big = m * 0.30f
+        val big = m * 0.34f
         val out = mutableListOf(
             RectF(leftX-big/2, h*0.25f-big/2, leftX+big/2, h*0.25f+big/2),
             RectF(leftX-big/2, h*0.75f-big/2, leftX+big/2, h*0.75f+big/2)
         )
-        val small = m * 0.19f
-        val startX = w * 0.43f
-        val stepX = w * 0.18f
-        val startY = h * 0.22f
-        val stepY = h * 0.28f
+        val small = m * 0.235f
+        val startX = w * 0.42f
+        val stepX = w * 0.19f
+        val startY = h * 0.20f
+        val stepY = h * 0.30f
         val positions = listOf(
             0 to 0, 1 to 0, 2 to 0,
             0 to 1, 1 to 1, 2 to 1,
