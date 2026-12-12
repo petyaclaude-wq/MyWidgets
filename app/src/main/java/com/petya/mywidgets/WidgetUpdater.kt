@@ -51,15 +51,12 @@ object WidgetUpdater {
     private fun sizeDp(ctx: Context, mgr: AppWidgetManager, id: Int): Pair<Int, Int> {
         val o = mgr.getAppWidgetOptions(id)
         val land = ctx.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-        // Render into the whole cell that the launcher actually allocated.
-        // Using only minWidth/maxHeight left transparent bands around widgets
-        // and made differently shaped providers look loosely spaced.
-        val minW = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
-        val maxW = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0)
-        val minH = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0)
-        val maxH = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0)
-        var w = if (land) maxW else maxOf(minW, maxW)
-        var h = if (land) minH else maxOf(minH, maxH)
+        var w = o.getInt(
+            if (land) AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH else AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0
+        )
+        var h = o.getInt(
+            if (land) AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT else AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0
+        )
         if (w <= 0) w = 250
         if (h <= 0) h = 120
         return w to h
