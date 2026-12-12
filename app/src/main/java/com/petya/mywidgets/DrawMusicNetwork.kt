@@ -159,7 +159,7 @@ object DrawMusic {
                 txt(artist, w * .10f, h * .58f, m * .08f, alphaOf(fg, .7f), 0, Paint.Align.LEFT)
             }
             13 -> { // artwork block at right, oversized title on left
-                txt(title, w * .08f, h * .36f, m * .14f, fg, 2, Paint.Align.LEFT, w * .54f)
+                txt(title, w * .08f, h * .36f, m * .12f, fg, 2, Paint.Align.LEFT, w * .54f)
                 txt(artist, w * .08f, h * .51f, m * .075f, alphaOf(fg, .67f), 0, Paint.Align.LEFT, w * .54f)
                 trackLine(h * .68f, w * .08f, w * .57f, m * .014f)
                 art(w * .66f, h * .15f, w * .92f, h * .85f)
@@ -263,8 +263,12 @@ object DrawNetwork {
         }
         fun statsRow(y: Float, left: Float = w * .10f, right: Float = w * .90f, size: Float = m * .11f) {
             val columnWidth = (right - left) * 0.44f
-            txt("↓ $down Мбит/с", left, y, size, fg, 2, Paint.Align.LEFT, columnWidth)
-            txt("↑ $up Мбит/с", right, y, size, fg, 2, Paint.Align.RIGHT, columnWidth)
+            // В двух колонках оставляем только направление и число. Единица
+            // измерения вынесена над строкой, иначе длинные подписи сходились
+            // в центре и перекрывали друг друга.
+            txt("Мбит/с", (left + right) / 2f, y - size * 0.9f, size * 0.58f, alphaOf(fg, .62f))
+            txt("↓ $down", left, y, size, fg, 2, Paint.Align.LEFT, columnWidth)
+            txt("↑ $up", right, y, size, fg, 2, Paint.Align.RIGHT, columnWidth)
         }
         when (variant.coerceIn(0, 19)) {
             0 -> { // reference mockup: Wi-Fi identity, two real-time rates and live line
@@ -272,7 +276,7 @@ object DrawNetwork {
                 txt(data.kind, w * .28f, h * .29f, m * .11f, fg, 2, Paint.Align.LEFT, w * .20f)
                 c.drawCircle(w * .51f, h * .29f, m * .022f, fillP(if (data.validated) 0xFF22C55E.toInt() else 0xFFF59E0B.toInt()))
                 barSignal(w * .79f, h * .38f)
-                statsRow(h * .55f, w * .10f, w * .90f, m * .105f)
+                statsRow(h * .55f, w * .10f, w * .90f, m * .08f)
                 graph(h * .90f, w * .08f, w * .92f, h * .29f)
             }
             1 -> { // signal bars and two vertical metric cards
@@ -302,7 +306,7 @@ object DrawNetwork {
                 c.drawArc(RectF(w * .27f, h * .12f, w * .73f, h * .78f), 135f, 270f * f, false, strokeP(accent, m * .07f))
                 txt("${data.signal * 25}%", w * .50f, h * .43f, m * .20f, fg, 2)
                 txt("СИГНАЛ", w * .50f, h * .61f, m * .07f, alphaOf(fg, .62f), 2)
-                statsRow(h * .90f, w * .10f, w * .90f, m * .075f)
+                statsRow(h * .90f, w * .10f, w * .90f, m * .08f)
             }
             4 -> { // top status line, horizontal throughput bars
                 txt(data.kind, w * .10f, h * .19f, m * .11f, fg, 2, Paint.Align.LEFT, w * .36f)
@@ -326,7 +330,7 @@ object DrawNetwork {
             6 -> { // full-width neon graph and a network badge
                 c.rrect(w * .06f, h * .12f, w * .94f, h * .89f, m * .08f, fillP(alphaOf(Color.BLACK, .18f)))
                 txt("LIVE TRAFFIC", w * .12f, h * .24f, m * .07f, accent, 3, Paint.Align.LEFT)
-                statsRow(h * .42f, w * .12f, w * .88f, m * .10f)
+                statsRow(h * .42f, w * .12f, w * .88f, m * .08f)
                 graph(h * .80f, w * .11f, w * .89f, h * .36f)
             }
             7 -> { // wifi arcs on top and stacked up/down rows
@@ -343,7 +347,7 @@ object DrawNetwork {
                     val ht = h * (.18f + (i % 4) * .07f)
                     c.rrect(x, h * .61f - ht, x + w * .07f, h * .61f, m * .02f, fillP(if (i < data.signal * 2) accent else alphaOf(fg, .13f)))
                 }
-                statsRow(h * .79f, w * .12f, w * .88f, m * .09f)
+                statsRow(h * .79f, w * .12f, w * .88f, m * .08f)
                 txt(data.kind, w * .50f, h * .91f, m * .065f, alphaOf(fg, .62f))
             }
             9 -> { // two giant metric circles
@@ -366,7 +370,7 @@ object DrawNetwork {
                 c.rrect(w * .08f, h * .15f, w * .92f, h * .39f, m * .12f, fillP(alphaOf(accent, .18f)))
                 c.drawCircle(w * .18f, h * .27f, m * .035f, fillP(if (data.validated) 0xFF22C55E.toInt() else 0xFFF59E0B.toInt()))
                 txt(status, w * .55f, h * .27f, m * .08f, fg, 2)
-                statsRow(h * .55f, w * .10f, w * .90f, m * .085f)
+                statsRow(h * .55f, w * .10f, w * .90f, m * .08f)
                 graph(h * .88f, w * .10f, w * .90f, h * .22f)
             }
             12 -> { // diagonal split with rates in opposite corners
@@ -390,11 +394,11 @@ object DrawNetwork {
                 txt("ТРАФИК", w * .10f, h * .19f, m * .075f, accent, 3, Paint.Align.LEFT)
                 txt("Сейчас", w * .90f, h * .19f, m * .065f, alphaOf(fg, .62f), 0, Paint.Align.RIGHT)
                 c.drawLine(w * .10f, h * .34f, w * .90f, h * .34f, strokeP(alphaOf(fg, .16f), m * .008f))
-                txt("↓ Входящий", w * .12f, h * .53f, m * .08f, fg, 1, Paint.Align.LEFT, w * .34f)
-                txt("$down", w * .88f, h * .53f, m * .13f, accent, 2, Paint.Align.RIGHT, w * .24f)
+                txt("↓ Входящий", w * .12f, h * .53f, m * .058f, fg, 1, Paint.Align.LEFT, w * .34f)
+                txt("$down", w * .88f, h * .53f, m * .11f, accent, 2, Paint.Align.RIGHT, w * .24f)
                 c.drawLine(w * .10f, h * .68f, w * .90f, h * .68f, strokeP(alphaOf(fg, .16f), m * .008f))
-                txt("↑ Исходящий", w * .12f, h * .82f, m * .08f, fg, 1, Paint.Align.LEFT, w * .34f)
-                txt("$up", w * .88f, h * .82f, m * .13f, 0xFF22C55E.toInt(), 2, Paint.Align.RIGHT, w * .24f)
+                txt("↑ Исходящий", w * .12f, h * .82f, m * .058f, fg, 1, Paint.Align.LEFT, w * .34f)
+                txt("$up", w * .88f, h * .82f, m * .11f, 0xFF22C55E.toInt(), 2, Paint.Align.RIGHT, w * .24f)
             }
             15 -> { // signal as a row of outlined nodes
                 txt(data.kind, w * .50f, h * .22f, m * .10f, fg, 2)
@@ -403,7 +407,7 @@ object DrawNetwork {
                     c.drawCircle(x, h * .47f, m * .045f, fillP(if (i < data.signal) accent else alphaOf(fg, .14f)))
                 }
                 txt("Качество сигнала", w * .50f, h * .64f, m * .07f, alphaOf(fg, .62f))
-                statsRow(h * .84f, w * .12f, w * .88f, m * .085f)
+                statsRow(h * .84f, w * .12f, w * .88f, m * .08f)
             }
             16 -> { // stacked mini-bars like a router dashboard
                 txt("NETWORK", w * .10f, h * .18f, m * .07f, accent, 3, Paint.Align.LEFT)
