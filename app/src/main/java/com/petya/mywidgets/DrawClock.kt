@@ -82,9 +82,12 @@ object DrawClock {
             }
             7 -> { // 12-часовой формат с AM/PM
                 val h12 = if (h24 % 12 == 0) 12 else h24 % 12
-                val s = min(q.w * 0.3f, q.h * 0.42f)
-                c.txt("$h12:$mm", q.cx - m * 0.05f, q.h * 0.4f, textP(fg, s, 1))
-                c.txt(if (h24 < 12) "AM" else "PM", q.cx + s * 1.25f, q.h * 0.3f, textP(acc, m * 0.1f, 3))
+                // Время занимает левую колонку, AM/PM — отдельную правую.
+                // Прежний размер .30m и позиция q.cx + 1.25s накладывали
+                // обозначение периода на последние цифры времени.
+                val s = m * 0.25f
+                c.txt("$h12:$mm", q.w * 0.40f, q.h * 0.4f, textP(fg, s, 1))
+                c.txt(if (h24 < 12) "AM" else "PM", q.w * 0.85f, q.h * 0.3f, textP(acc, m * 0.08f, 3))
                 c.txt(DAYS_FULL[dow], q.cx, q.h * 0.74f, textP(dim, m * 0.1f))
             }
             8 -> { // две большие панели
