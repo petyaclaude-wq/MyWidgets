@@ -29,7 +29,7 @@ object DrawWeather {
                 c.txt("Макс ${w.hi}°  Мин ${w.lo}°", p, q.h * 0.85f, textP(dim, m * 0.085f, 0, left))
             }
             1 -> { // градус слева, иконка справа
-                c.txt(t, q.w * 0.08f, q.h * 0.38f, textP(fg, m * 0.34f, 1, left), q.w * 0.52f)
+                c.txt(t, q.w * 0.08f, q.h * 0.38f, textP(fg, m * 0.22f, 1, left), q.w * 0.52f)
                 WxIcon.draw(c, kind, q.w * 0.76f, q.h * 0.36f, m * 0.22f, q.t.bg)
                 c.txt(w.desc, q.w * 0.08f, q.h * 0.64f, textP(fg, m * 0.095f, 2, left))
                 c.txt("${w.hi}° / ${w.lo}°   ${w.city}", q.w * 0.08f, q.h * 0.8f, textP(dim, m * 0.085f, 0, left), q.w * 0.82f)
