@@ -1398,8 +1398,8 @@ class MainActivity : Activity() {
     private fun showColorDialog(
         title: String,
         initial: Int,
-        onPick: (Int) -> Unit,
-        onReset: (() -> Unit)? = null
+        onReset: (() -> Unit)? = null,
+        onPick: (Int) -> Unit
     ) {
         var rgb = initial and 0xFFFFFF
         var alpha = Color.alpha(initial).let { if (it == 0) 255 else it }
