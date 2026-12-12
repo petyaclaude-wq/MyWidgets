@@ -122,22 +122,49 @@ class MainActivity : Activity() {
     private fun computeTheme() {
         val hsv = FloatArray(3)
         Color.colorToHSV(uiColor, hsv)
-        val k = (hsv[1] / 0.6f).coerceIn(0f, 1f)
-        fun c(sat: Float, v: Float) = Color.HSVToColor(floatArrayOf(hsv[0], (sat * k).coerceIn(0f, 1f), v))
-        BG = c(0.07f, 1f)
-        TONE = c(0.42f, 1f)
-        TONE2 = c(0.55f, 0.98f)
-        INK = c(0.25f, 0.20f)
-        SUB = c(0.12f, 0.45f)
+        val hue = hsv[0]
+        val saturation = hsv[1]
+        val brightness = hsv[2]
+
+        // Keep the selected brightness. Black must remain black instead of
+        // becoming a white surface when its saturation is zero.
+        BG = Color.HSVToColor(floatArrayOf(hue, saturation * 0.08f, brightness))
+        TONE = Color.HSVToColor(floatArrayOf(
+            hue, saturation * 0.65f, (0.18f + brightness * 0.78f).coerceIn(0.18f, 1f)
+        ))
+        TONE2 = Color.HSVToColor(floatArrayOf(
+            hue, saturation * 0.55f, (0.12f + brightness * 0.65f).coerceIn(0.12f, 0.90f)
+        ))
+
+        val luminance = (
+            0.2126f * Color.red(BG) +
+            0.7152f * Color.green(BG) +
+            0.0722f * Color.blue(BG)
+        ) / 255f
+        val darkSurface = luminance < 0.48f
+        INK = if (darkSurface) 0xFFF9FAFB.toInt() else 0xFF1F2937.toInt()
+        SUB = if (darkSurface) 0xFFB8C2D1.toInt() else 0xFF6B7280.toInt()
+    }
+
+    private fun updateSystemBars() {
+        window.statusBarColor = BG
+        window.navigationBarColor = BG
+        val luminance = (
+            0.2126f * Color.red(BG) +
+            0.7152f * Color.green(BG) +
+            0.0722f * Color.blue(BG)
+        ) / 255f
+        window.decorView.systemUiVisibility = if (luminance >= 0.48f) {
+            View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        } else {
+            0
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         loadTheme()
-        window.statusBarColor = BG
-        window.navigationBarColor = BG
-        window.decorView.systemUiVisibility =
-            View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        updateSystemBars()
 
         rootView = FrameLayout(this)
         backdrop = BackdropView(this)
@@ -297,8 +324,7 @@ class MainActivity : Activity() {
         val oi = INK
         val os = SUB
         computeTheme()
-        window.statusBarColor = BG
-        window.navigationBarColor = BG
+        updateSystemBars()
         backdrop.set(uiColor, glassOn, glassPct / 100f, glassBlur.toFloat())
         restyle(rootView, oi, os)
         styleChips()
@@ -387,7 +413,7 @@ class MainActivity : Activity() {
         p.visibility = View.GONE
 
         p.addView(label("Цвет приложения"))
-        val picker = ColorPickerView(this)
+        val picker = ColorPickerView(this).apply { selectedColor = uiColor }
         picker.onPick = { c ->
             uiColor = c or 0xFF000000.toInt()
             Store.setNum(this, "ui_color", uiColor)
@@ -453,8 +479,6 @@ class MainActivity : Activity() {
         p.addView(label("Виджеты и приложение"))
         p.addView(btn("Конструктор Liquid Glass") { showGlassConstructor() })
         p.addView(btn("Подключить музыкальный плеер") { MusicSessions.requestAccess(this) }, lp(MATCH, WRAP, 8))
-        p.addView(btn("Цвет всех виджетов сразу") { allColorDialog() }, lp(MATCH, WRAP, 8))
-        p.addView(btn("Обновить приложение") { checkUpdate() }, lp(MATCH, WRAP, 8))
         p.addView(btn("Создать резервную копию") { createBackupPicker() }, lp(MATCH, WRAP, 8))
         p.addView(btn("Восстановить резервную копию") {
             AlertDialog.Builder(this)
@@ -1284,11 +1308,22 @@ class MainActivity : Activity() {
 
     private fun colorDialog(id: Int) {
         val def = defFor(id)
-        showColorDialog("Цвет виджета", Store.colorOf(this, id, def)) { c ->
-            Store.setColor(this, id, c)
-            Store.setNum(this, "elem_bg_color_$id", c)
-            WidgetUpdater.render(this)
-        }
+        showColorDialog(
+            "Цвет виджета",
+            Store.colorOf(this, id, Store.num(this, "elem_bg_color_$id", def)),
+            onPick = { color ->
+                Store.setColor(this, id, color)
+                Store.setNum(this, "elem_bg_color_$id", color)
+                WidgetUpdater.render(this)
+                rebuildList()
+            },
+            onReset = {
+                Store.clearColor(this, id)
+                Store.removeKey(this, "elem_bg_color_$id")
+                WidgetUpdater.render(this)
+                rebuildList()
+            }
+        )
     }
 
     private fun allColorDialog() {
@@ -1303,76 +1338,77 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun showColorDialog(title: String, initial: Int, onPick: (Int) -> Unit) {
+    private fun showColorDialog(
+        title: String,
+        initial: Int,
+        onPick: (Int) -> Unit,
+        onReset: (() -> Unit)? = null
+    ) {
         var rgb = initial and 0xFFFFFF
-        var alpha = Color.alpha(initial).let { if (it == 0) 128 else it }
+        var alpha = Color.alpha(initial).let { if (it == 0) 255 else it }
         alpha = Math.round(Math.round(alpha * 20f / 255f) * 255f / 20f)
 
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(10), dp(20), dp(4))
+            setPadding(dp(20), dp(10), dp(20), dp(8))
         }
 
         val preview = View(this)
         fun repaint() {
-            preview.setBackgroundColor(Color.argb(alpha, Color.red(rgb), Color.green(rgb), Color.blue(rgb)))
+            preview.setBackground(shape(
+                Color.argb(alpha, Color.red(rgb), Color.green(rgb), Color.blue(rgb)),
+                12
+            ))
         }
         repaint()
-        box.addView(preview, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(40)))
+        box.addView(preview, LinearLayout.LayoutParams(MATCH, dp(42)))
 
-        val hex = EditText(this).apply {
-            setSingleLine()
-            hint = "#RRGGBB"
-            setText(String.format("#%06X", rgb))
+        box.addView(TextView(this).apply {
+            text = "Выбери цвет и его оттенок"
+            textSize = 13f
+            setTextColor(INK)
+            setPadding(dp(2), dp(12), 0, dp(5))
+        })
+
+        val picker = ColorPickerView(this).apply {
+            selectedColor = initial
+            contentDescription = "Палитра цветов: строки — цвета, слева светлые оттенки, справа тёмные"
         }
-        var updating = false
-
-        val picker = ColorPickerView(this)
-        picker.onPick = { c ->
-            rgb = c and 0xFFFFFF
+        picker.onPick = { color ->
+            rgb = color and 0xFFFFFF
+            picker.selectedColor = color
             repaint()
-            updating = true
-            hex.setText(String.format("#%06X", rgb))
-            updating = false
         }
         box.addView(
             picker,
-            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(220)).apply {
-                topMargin = dp(10)
+            LinearLayout.LayoutParams(MATCH, dp(220)).apply {
+                topMargin = dp(2)
             }
         )
 
-        hex.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-            override fun afterTextChanged(s: Editable?) {
-                if (updating) return
-                val t = s.toString().trim().removePrefix("#")
-                if (t.length == 6) {
-                    try {
-                        rgb = t.toInt(16)
-                        repaint()
-                    } catch (_: Exception) {
-                    }
-                }
-            }
+        box.addView(TextView(this).apply {
+            text = "Слева светлее · справа темнее"
+            textSize = 11f
+            setTextColor(SUB)
+            setPadding(dp(2), dp(4), 0, 0)
         })
-        box.addView(hex)
 
         val label = TextView(this).apply {
-            setPadding(0, dp(10), 0, 0)
-            text = "Непрозрачность: ${Math.round(alpha * 20f / 255f) * 5}%"
+            setPadding(0, dp(12), 0, 0)
+            text = "Непрозрачность: " + (Math.round(alpha * 20f / 255f) * 5) + "%"
+            textSize = 12f
+            setTextColor(SUB)
         }
         val seek = SeekBar(this).apply {
             max = 20
             progress = Math.round(alpha * 20f / 255f)
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) {
-                    alpha = Math.round(p * 255f / 20f)
-                    label.text = "Непрозрачность: ${p * 5}%"
+                override fun onProgressChanged(s: SeekBar?, progress: Int, fromUser: Boolean) {
+                    if (!fromUser) return
+                    alpha = Math.round(progress * 255f / 20f)
+                    label.text = "Непрозрачность: " + (progress * 5) + "%"
                     repaint()
                 }
-
                 override fun onStartTrackingTouch(s: SeekBar?) {}
                 override fun onStopTrackingTouch(s: SeekBar?) {}
             })
@@ -1380,14 +1416,17 @@ class MainActivity : Activity() {
         box.addView(label)
         box.addView(seek)
 
-        AlertDialog.Builder(this)
+        val builder = AlertDialog.Builder(this)
             .setTitle(title)
             .setView(ScrollView(this).apply { addView(box) })
             .setPositiveButton("Готово") { _, _ ->
                 onPick(Color.argb(alpha, Color.red(rgb), Color.green(rgb), Color.blue(rgb)))
             }
             .setNegativeButton("Отмена", null)
-            .show()
+        if (onReset != null) {
+            builder.setNeutralButton("Сбросить цвет") { _, _ -> onReset() }
+        }
+        builder.show()
     }
 
     // ---------- Фото виджета ----------
