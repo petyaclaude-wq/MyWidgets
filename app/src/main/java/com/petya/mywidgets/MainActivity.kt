@@ -667,7 +667,7 @@ class MainActivity : Activity() {
         })
 
         box.addView(label("Тип виджета"))
-        box.addView(chipRow(Library.types, chipBtns) { libType = Library.typeIds[it]; styleChips(); rebuildGrid() })
+        box.addView(chipRow(Library.types, chipBtns) { libType = Library.typeIds[it]; styleChips(); updateBanner(); rebuildGrid() })
         styleChips()
 
         val banner = card()
