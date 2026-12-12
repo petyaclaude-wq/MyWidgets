@@ -24,6 +24,7 @@ object DrawNote {
         val lines = max(1, (h / (size * 1.25f)).toInt())
         return StaticLayout.Builder.obtain(text, 0, text.length, tp, w.toInt().coerceAtLeast(10))
             .setAlignment(align)
+            .setIncludePad(false)
             .setMaxLines(lines)
             .setEllipsize(TextUtils.TruncateAt.END)
             .build()

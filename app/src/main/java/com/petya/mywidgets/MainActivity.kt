@@ -457,7 +457,7 @@ class MainActivity : Activity() {
                 .show()
         }, lp(MATCH, WRAP, 8))
         p.addView(TextView(this).apply {
-            text = "Копируются настройки и изображения. Расположение виджетов на рабочем столе Android не переносится."
+            text = "Копируются настройки, списки приложений и изображения. Android хранит расположение виджетов в лаунчере: уже размещённые останутся на своих текущих местах, а отсутствующие нужно добавить вручную — их сохранённые настройки подтянутся автоматически."
             textSize = 12f
             setTextColor(SUB)
             setPadding(dp(4), dp(6), dp(4), 0)
@@ -717,7 +717,7 @@ class MainActivity : Activity() {
                 val previewHeight = when (profile) {
                     "wide" -> (tw * 0.62f).toInt()
                     "tall" -> (tw * 1.34f).toInt()
-                    "folder24" -> (tw * 2.16f).toInt()
+                    "folder42" -> (tw * 0.62f).toInt()
                     else -> tw
                 }
                 val iv = ImageView(this).apply {
@@ -725,8 +725,8 @@ class MainActivity : Activity() {
                     setOnClickListener { onPreset(libType, idx) }
                 }
                 try {
-                    val previewW = when (profile) { "wide" -> 180; "tall", "folder24" -> 110; else -> 150 }
-                    val previewH = when (profile) { "wide" -> 110; "tall" -> 180; "folder24" -> 240; else -> 150 }
+                    val previewW = when (profile) { "wide", "folder42" -> 180; "tall" -> 110; else -> 150 }
+                    val previewH = when (profile) { "wide", "folder42" -> 110; "tall" -> 180; else -> 150 }
                     iv.setImageBitmap(LibRender.render(this, 0, libType, idx, previewW, previewH))
                 } catch (_: Exception) {
                 }
@@ -754,7 +754,7 @@ class MainActivity : Activity() {
         val provider = when (Library.preferredProfile(type, variant)) {
             "wide" -> LibraryWidgetWide::class.java
             "tall" -> LibraryWidgetTall::class.java
-            "folder24" -> LibraryWidgetFolder24::class.java
+            "folder42" -> LibraryWidgetFolder24::class.java
             "large" -> LibraryWidgetLarge::class.java
             else -> LibraryWidget::class.java
         }
@@ -762,7 +762,7 @@ class MainActivity : Activity() {
             LibraryWidgetWide::class.java -> "3×2"
             LibraryWidgetLarge::class.java -> "4×4"
             LibraryWidgetTall::class.java -> "2×3"
-            LibraryWidgetFolder24::class.java -> "2×4"
+            LibraryWidgetFolder24::class.java -> "4×2"
             else -> "2×2"
         }
         val mgr = AppWidgetManager.getInstance(this)
@@ -1628,10 +1628,10 @@ class MainActivity : Activity() {
                     "wide" -> "library_wide"
                     "tall" -> "library_tall"
                     "large" -> "library_large"
-                    "folder24" -> "library_folder24"
+                    "folder42" -> "library_folder24"
                     else -> "library_square"
                 }
-                // Совместимость с экземплярами папки, созданными до профиля 2×4.
+                // Совместимость со старыми архивами: ключ группы library_folder24 сохранён.
                 if (group == "library_folder24" && current["library_folder24"]?.isEmpty() != false &&
                     current["library_wide"]?.isEmpty() == false) group = "library_wide"
                 groups.getOrPut(group) { mutableListOf() }.add(oldId)
@@ -1650,7 +1650,7 @@ class MainActivity : Activity() {
         val mapping = linkedMapOf<Int, Int>()
         val pending = linkedMapOf<String, List<Int>>()
         // Preserve IDs still used by a compatible provider. Legacy backups did not
-        // store provider names; their old folder presets can now be inferred as 2×4
+        // store provider names; folder presets use the new 4×2 auto profile.
         // even though the live widget still belongs to another library-size provider.
         // Do not match across unrelated providers (for example, a reused photo ID).
         val allOldIds = oldGroups.values.flatten().distinct()

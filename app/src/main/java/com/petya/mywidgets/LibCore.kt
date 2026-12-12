@@ -73,13 +73,13 @@ fun Canvas.txt(s: String, x: Float, y: Float, p: Paint, requestedMaxWidth: Float
         Paint.Align.LEFT -> cw - x - margin
         Paint.Align.RIGHT -> x - margin
         else -> {
-            // Для центрированного текста учитываем реальное свободное место с обеих сторон.
-            // Это не даёт длинной подписи, поставленной у края, уйти за границу виджета.
+            // Ограничиваем центрированный текст свободным местом по обе стороны от якоря.
             2f * minOf(x - margin, cw - x - margin)
         }
-    }
-    val maxWidth = (requestedMaxWidth ?: automaticMaxWidth)
-        .coerceIn(minOf(cw * 0.08f, hardMaxWidth), hardMaxWidth)
+    }.coerceAtLeast(1f).coerceAtMost(hardMaxWidth)
+    // Запрошенная ширина не должна выводить текст за границы его реальной области.
+    val maxWidth = minOf(requestedMaxWidth?.coerceAtLeast(1f) ?: automaticMaxWidth, automaticMaxWidth)
+        .coerceAtLeast(1f)
     var text = s
     val originalSize = paint.textSize
     var measured = paint.measureText(text)
@@ -87,7 +87,13 @@ fun Canvas.txt(s: String, x: Float, y: Float, p: Paint, requestedMaxWidth: Float
         paint.textSize = (originalSize * (maxWidth / measured)).coerceAtLeast(7f)
         measured = paint.measureText(text)
         while (measured > maxWidth && text.length > 1) {
-            text = text.dropLast(if (text.length > 2) 2 else 1) + "…"
+            text = text.dropLast(1).trimEnd() + "…"
+            measured = paint.measureText(text)
+        }
+        if (measured > maxWidth) {
+            val ellipsisWidth = paint.measureText("…").coerceAtLeast(1f)
+            paint.textSize = (paint.textSize * maxWidth / ellipsisWidth).coerceAtLeast(1f)
+            text = "…"
             measured = paint.measureText(text)
         }
     }
@@ -98,14 +104,8 @@ fun Canvas.txt(s: String, x: Float, y: Float, p: Paint, requestedMaxWidth: Float
     val minY = 1f - topOffset
     val maxY = ch - 1f - bottomOffset
     val safeY = if (minY <= maxY) y.coerceIn(minY, maxY) else ch / 2f
-    val safeX = when (paint.textAlign) {
-        Paint.Align.LEFT -> x.coerceIn(margin, (cw - margin - measured).coerceAtLeast(margin))
-        Paint.Align.RIGHT -> x.coerceIn((margin + measured).coerceAtMost(cw - margin), cw - margin)
-        else -> x.coerceIn(
-            (margin + measured / 2f).coerceAtMost(cw - margin),
-            (cw - margin - measured / 2f).coerceAtLeast(margin)
-        )
-    }
+    // Сохраняем заданную дизайнером точку выравнивания; ширину уже ограничили выше.
+    val safeX = x.coerceIn(margin, cw - margin)
     drawText(text, safeX, safeY + centerOffset, paint)
 }
 

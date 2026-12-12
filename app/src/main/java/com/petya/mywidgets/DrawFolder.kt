@@ -33,7 +33,7 @@ object DrawFolder {
             // восемь компактных справа. Все десять позиций имеют отдельные hit-area.
             10 -> {
                 if (h > w * 1.12f) {
-                    // Portrait 2×4 folder profile: eight comfortable, evenly spaced app targets.
+                    // Portrait fallback when the launcher is manually resized to a tall shape.
                     grid(w * 0.08f, h * 0.045f, w * 0.92f, h * 0.955f, 2, 4, 0.86f)
                 } else {
                     val big = min(h * 0.36f, w * 0.21f)

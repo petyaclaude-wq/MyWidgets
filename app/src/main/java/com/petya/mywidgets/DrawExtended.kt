@@ -383,8 +383,17 @@ object DrawExtended {
 
     private fun drawWrapped(q:Q,text:String,l:Float,t:Float,w:Float,h:Float,size:Float,color:Int,italic:Boolean=false){
         val tp=TextPaint(Paint.ANTI_ALIAS_FLAG).apply{this.color=color;textSize=size;typeface=android.graphics.Typeface.create("sans-serif",if(italic)android.graphics.Typeface.ITALIC else android.graphics.Typeface.NORMAL)}
-        val layout=StaticLayout.Builder.obtain(text,0,text.length,tp,w.toInt().coerceAtLeast(10)).setAlignment(Layout.Alignment.ALIGN_NORMAL).setMaxLines(max(1,(h/(size*1.25f)).toInt())).setEllipsize(TextUtils.TruncateAt.END).build()
-        q.c.save();q.c.translate(l,t);layout.draw(q.c);q.c.restore()
+        val layout=StaticLayout.Builder.obtain(text,0,text.length,tp,w.toInt().coerceAtLeast(10))
+            .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+            .setIncludePad(false)
+            .setMaxLines(max(1,(h/(size*1.25f)).toInt()))
+            .setEllipsize(TextUtils.TruncateAt.END)
+            .build()
+        q.c.save()
+        q.c.clipRect(l,t,l+w,t+h)
+        q.c.translate(l,t)
+        layout.draw(q.c)
+        q.c.restore()
     }
 
     private fun days(q: Q,k:Int){

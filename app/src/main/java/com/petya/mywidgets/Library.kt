@@ -194,9 +194,9 @@ object Library {
     fun preferredProfile(type: Int, variant: Int): String {
         val v = variant.coerceIn(0, VARIANTS - 1)
         return when (type) {
-            // Новый тип «Папки» создаётся вертикальным размером 2×4; старые T_APPS
-            // сохраняют прежний горизонтальный профиль для совместимости.
-            T_FOLDER -> "folder24"
+            // Авторазмер для новых папок — горизонтальный 4×2.
+            // Отдельный старый провайдер папок не меняется.
+            T_FOLDER -> "folder42"
             T_APPS -> "wide"
             T_WEATHER -> if (v in listOf(2, 3, 5, 6, 10, 12, 13, 16, 18)) "wide" else "square"
             T_PHOTO -> if (v in listOf(0, 1, 2, 4, 5, 6, 10, 12, 14, 16, 19)) "wide" else "square"
