@@ -31,8 +31,8 @@ object DrawWeather {
             1 -> { // градус слева, иконка справа
                 c.txt(t, q.w * 0.08f, q.h * 0.38f, textP(fg, m * 0.22f, 1, left), q.w * 0.52f)
                 WxIcon.draw(c, kind, q.w * 0.76f, q.h * 0.36f, m * 0.22f, q.t.bg)
-                c.txt(w.desc, q.w * 0.08f, q.h * 0.64f, textP(fg, m * 0.095f, 2, left))
-                c.txt("${w.hi}° / ${w.lo}°   ${w.city}", q.w * 0.08f, q.h * 0.8f, textP(dim, m * 0.085f, 0, left), q.w * 0.82f)
+                c.txt(w.desc, q.w * 0.08f, q.h * 0.64f, textP(fg, m * 0.08f, 2, left))
+                c.txt("${w.hi}° / ${w.lo}°   ${w.city}", q.w * 0.08f, q.h * 0.8f, textP(dim, m * 0.065f, 0, left), q.w * 0.82f)
             }
             2 -> { // почасовой прогноз
                 c.txt(w.city, q.w * 0.07f, q.h * 0.14f, textP(dim, m * 0.09f, 2, left))
