@@ -68,8 +68,8 @@ object DrawMusic {
         when (variant.coerceIn(0, 19)) {
             0 -> { // album cover left, title/artist, timeline and transport: the reference mockup
                 art(w * .07f, h * .16f, w * .34f, h * .84f)
-                txt(title, w * .40f, h * .34f, m * .115f, fg, 2, Paint.Align.LEFT)
-                txt(artist, w * .40f, h * .49f, m * .078f, alphaOf(fg, .66f), 1, Paint.Align.LEFT)
+                txt(title, w * .40f, h * .34f, m * .115f, fg, 2, Paint.Align.LEFT, w * .50f)
+                txt(artist, w * .40f, h * .49f, m * .078f, alphaOf(fg, .66f), 1, Paint.Align.LEFT, w * .50f)
                 trackLine(h * .66f, w * .40f, w * .93f, m * .014f)
             }
             1 -> { // vinyl disc on left and text stack on right
@@ -77,8 +77,8 @@ object DrawMusic {
                 for (i in 1..5) c.drawCircle(w * .31f, h * .52f, m * (.30f - i * .035f), strokeP(alphaOf(Color.WHITE, .13f), m * .008f))
                 c.drawCircle(w * .31f, h * .52f, m * .12f, fillP(accent))
                 c.drawCircle(w * .31f, h * .52f, m * .035f, fillP(fg))
-                txt(title, w * .72f, h * .33f, m * .105f, fg, 2)
-                txt(artist, w * .72f, h * .48f, m * .07f, alphaOf(fg, .65f))
+                txt(title, w * .72f, h * .33f, m * .105f, fg, 2, Paint.Align.CENTER, w * .40f)
+                txt(artist, w * .72f, h * .48f, m * .07f, alphaOf(fg, .65f), 0, Paint.Align.CENTER, w * .40f)
                 trackLine(h * .88f, w * .56f, w * .89f, m * .012f)
             }
             2 -> { // large square cover, title footer
@@ -124,8 +124,8 @@ object DrawMusic {
             }
             8 -> { // narrow vertical artwork strip and horizontal sound meter
                 art(w * .07f, h * .13f, w * .32f, h * .87f)
-                txt(title, w * .38f, h * .30f, m * .11f, fg, 2, Paint.Align.LEFT)
-                txt(artist, w * .38f, h * .44f, m * .07f, alphaOf(fg, .65f), 0, Paint.Align.LEFT)
+                txt(title, w * .38f, h * .30f, m * .11f, fg, 2, Paint.Align.LEFT, w * .52f)
+                txt(artist, w * .38f, h * .44f, m * .07f, alphaOf(fg, .65f), 0, Paint.Align.LEFT, w * .52f)
                 waveform(h * .62f, w * .39f, w * .91f, 21, h * .20f)
             }
             9 -> { // concentric playback ring around a compact album thumbnail
@@ -138,8 +138,8 @@ object DrawMusic {
             }
             10 -> { // horizontal two-line spectrum with tiny art badge
                 art(w * .08f, h * .12f, w * .27f, h * .50f)
-                txt(title, w * .34f, h * .27f, m * .10f, fg, 2, Paint.Align.LEFT)
-                txt(artist, w * .34f, h * .40f, m * .07f, alphaOf(fg, .65f), 0, Paint.Align.LEFT)
+                txt(title, w * .34f, h * .27f, m * .10f, fg, 2, Paint.Align.LEFT, w * .56f)
+                txt(artist, w * .34f, h * .40f, m * .07f, alphaOf(fg, .65f), 0, Paint.Align.LEFT, w * .56f)
                 waveform(h * .66f, w * .09f, w * .91f, 36, h * .30f)
                 trackLine(h * .91f, w * .09f, w * .91f, m * .010f)
             }
@@ -147,9 +147,9 @@ object DrawMusic {
                 art(w * .08f, h * .15f, w * .43f, h * .85f)
                 c.rrect(w * .50f, h * .17f, w * .92f, h * .47f, m * .06f, fillP(alphaOf(accent, .16f)))
                 c.rrect(w * .50f, h * .54f, w * .92f, h * .83f, m * .06f, fillP(alphaOf(fg, .07f)))
-                txt(title, w * .71f, h * .30f, m * .085f, fg, 2)
-                txt(artist, w * .71f, h * .66f, m * .072f, alphaOf(fg, .68f))
-                txt(if (state.playing) "ИГРАЕТ" else "ПАУЗА", w * .71f, h * .77f, m * .052f, accent, 3)
+                txt(title, w * .71f, h * .30f, m * .085f, fg, 2, Paint.Align.CENTER, w * .38f)
+                txt(artist, w * .71f, h * .66f, m * .072f, alphaOf(fg, .68f), 0, Paint.Align.CENTER, w * .38f)
+                txt(if (state.playing) "ИГРАЕТ" else "ПАУЗА", w * .71f, h * .77f, m * .052f, accent, 3, Paint.Align.CENTER, w * .38f)
             }
             12 -> { // diagonal gradient ribbons and large control strip
                 c.drawLine(w * .05f, h * .18f, w * .95f, h * .82f, strokeP(alphaOf(accent, .26f), m * .13f))
@@ -159,8 +159,8 @@ object DrawMusic {
                 txt(artist, w * .10f, h * .58f, m * .08f, alphaOf(fg, .7f), 0, Paint.Align.LEFT)
             }
             13 -> { // artwork block at right, oversized title on left
-                txt(title, w * .08f, h * .36f, m * .14f, fg, 2, Paint.Align.LEFT)
-                txt(artist, w * .08f, h * .51f, m * .075f, alphaOf(fg, .67f), 0, Paint.Align.LEFT)
+                txt(title, w * .08f, h * .36f, m * .14f, fg, 2, Paint.Align.LEFT, w * .54f)
+                txt(artist, w * .08f, h * .51f, m * .075f, alphaOf(fg, .67f), 0, Paint.Align.LEFT, w * .54f)
                 trackLine(h * .68f, w * .08f, w * .57f, m * .014f)
                 art(w * .66f, h * .15f, w * .92f, h * .85f)
                 txt("♫", w * .31f, h * .85f, m * .15f, accent, 2)
