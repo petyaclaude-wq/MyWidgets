@@ -1,0 +1,142 @@
+package com.petya.mywidgets
+
+import android.graphics.RectF
+import kotlin.math.min
+
+/** Папки с приложениями, 20 разных раскладок. Иконки рисуются в картинку, нажатия вешаются на сетку поверх. */
+object DrawFolder {
+
+    private val SAMPLE = intArrayOf(
+        0xFFFB7185.toInt(), 0xFF60A5FA.toInt(), 0xFF34D399.toInt(), 0xFFFBBF24.toInt(),
+        0xFFA78BFA.toInt(), 0xFFF472B6.toInt(), 0xFF22D3EE.toInt(), 0xFFF97316.toInt()
+    )
+
+    private fun cell(cx: Float, cy: Float, s: Float) = RectF(cx - s / 2, cy - s / 2, cx + s / 2, cy + s / 2)
+
+    private fun grid(l: Float, t: Float, r: Float, b: Float, cols: Int, rows: Int, fill: Float): List<RectF> {
+        val cw = (r - l) / cols
+        val ch = (b - t) / rows
+        val s = min(cw, ch) * fill
+        val out = ArrayList<RectF>()
+        for (i in 0 until rows) for (j in 0 until cols) out.add(cell(l + cw * (j + 0.5f), t + ch * (i + 0.5f), s))
+        return out
+    }
+
+    /** Места иконок в пикселях. Порядок = порядок выбранных приложений. */
+    fun layout(v: Int, w: Float, h: Float): List<RectF> {
+        val m = min(w, h)
+        val pad = m * 0.09f
+        val cx = w / 2f
+        val cy = h / 2f
+        return when (v) {
+            // Авторская компоновка по наброску: две крупные иконки слева,
+            // восемь компактных справа. Все десять позиций имеют отдельные hit-area.
+            10 -> {
+                val big = min(h * 0.34f, w * 0.19f)
+                val small = min(h * 0.235f, w * 0.135f)
+                val left = w * 0.17f
+                val rightStart = w * 0.39f
+                val rightEnd = w * 0.88f
+                val xs = (0..2).map { rightStart + (rightEnd-rightStart) * it / 2f }
+                val ys = listOf(h*0.25f, h*0.50f, h*0.75f)
+                // The last row contains two icons; center the pair instead of leaving
+                // an apparently broken empty slot at the right edge.
+                val bottomXs = listOf(w * 0.52f, w * 0.76f)
+                listOf(cell(left, h*0.28f, big), cell(left, h*0.72f, big)) +
+                    listOf(cell(xs[0],ys[0],small),cell(xs[1],ys[0],small),cell(xs[2],ys[0],small),
+                        cell(xs[0],ys[1],small),cell(xs[1],ys[1],small),cell(xs[2],ys[1],small),
+                        cell(bottomXs[0],ys[2],small),cell(bottomXs[1],ys[2],small))
+            }
+            11 -> grid(pad, pad, w-pad, h-pad, 5, 2, 0.66f)
+            12 -> grid(pad, h*0.16f, w-pad, h*0.84f, 4, 2, 0.72f)
+            13 -> grid(w*0.12f, h*0.14f, w*0.88f, h*0.86f, 3, 3, 0.64f)
+            14 -> {
+                val side = min(w*0.23f, h*0.34f)
+                listOf(cell(w*.25f,h*.28f,side),cell(w*.75f,h*.28f,side),
+                    cell(w*.25f,h*.72f,side),cell(w*.75f,h*.72f,side))
+            }
+            15 -> grid(w*0.08f,h*0.18f,w*0.92f,h*0.82f,5,1,0.72f)
+            16 -> (0 until 8).map { val angle = -90f + it*45f; val p = pol(cx,cy,m*.34f,angle); cell(p.x,p.y,m*.19f) }
+            17 -> grid(w*.16f,h*.14f,w*.84f,h*.86f,2,4,0.70f)
+            18 -> {
+                val side=min(w*.24f,h*.32f)
+                listOf(cell(w*.22f,h*.25f,side),cell(w*.50f,h*.25f,side),cell(w*.78f,h*.25f,side),
+                    cell(w*.22f,h*.75f,side),cell(w*.50f,h*.75f,side),cell(w*.78f,h*.75f,side))
+            }
+            19 -> grid(w*.10f,h*.12f,w*.90f,h*.88f,3,3,0.58f)
+            0 -> {
+                val gap = pad * 0.6f
+                val lw = (w - 2 * pad) * 0.33f
+                grid(pad, pad, pad + lw, h - pad, 1, 2, 0.82f) +
+                    grid(pad + lw + gap, pad, w - pad, h - pad, 3, 3, 0.72f)
+            }
+            1 -> grid(pad, pad, w - pad, h - pad, 4, 2, 0.74f)
+            2 -> grid(pad, pad, w - pad, h - pad, 3, 3, 0.72f)
+            3 -> grid(pad, pad, w - pad, h - pad, 2, 2, 0.78f)
+            4 -> grid(pad, h * 0.28f, w - pad, h * 0.72f, 5, 1, 0.78f)
+            5 -> grid(pad, pad, w / 2f, h - pad, 1, 1, 0.9f) + grid(w / 2f, pad, w - pad, h - pad, 2, 2, 0.72f)
+            6 -> (0 until 8).map { val p = pol(cx, cy, m * 0.33f, it * 45f); cell(p.x, p.y, m * 0.2f) }
+            7 -> listOf(
+                cell(cx - m * 0.2f, cy - m * 0.2f, m * 0.46f),
+                cell(cx, cy, m * 0.46f),
+                cell(cx + m * 0.2f, cy + m * 0.2f, m * 0.46f)
+            )
+            8 -> grid(w * 0.2f, h * 0.2f, w * 0.8f, h * 0.8f, 3, 3, 0.8f)
+            else -> {
+                val s = m * 0.27f
+                listOf(
+                    cell(cx - m * 0.15f, cy - m * 0.27f, s), cell(cx + m * 0.15f, cy - m * 0.27f, s),
+                    cell(cx - m * 0.3f, cy, s), cell(cx, cy, s), cell(cx + m * 0.3f, cy, s),
+                    cell(cx - m * 0.15f, cy + m * 0.27f, s), cell(cx + m * 0.15f, cy + m * 0.27f, s)
+                )
+            }
+        }
+    }
+
+    fun draw(q: Q, v: Int) {
+        val rects = layout(v, q.w, q.h)
+        val c = q.c
+        val fg = q.t.fg
+        val m = q.m
+        val pm = q.ctx.packageManager
+        val apps = if (q.id == 0) emptyList() else Store.apps(q.ctx, q.id)
+        val plate = fillP(alphaOf(fg, 0.09f))
+
+        when (v) {
+            1, 3 -> for (r in rects) {
+                val e = r.width() * 0.14f
+                c.rrect(r.left - e, r.top - e, r.right + e, r.bottom + e, r.width() * 0.34f, plate)
+            }
+            2, 9 -> for (r in rects) c.drawCircle(r.centerX(), r.centerY(), r.width() * 0.66f, plate)
+            4 -> if (rects.isNotEmpty()) {
+                val e = m * 0.06f
+                val top = rects[0].top - e
+                val bot = rects[0].bottom + e
+                c.rrect(rects.first().left - e, top, rects.last().right + e, bot, (bot - top) / 2f, fillP(alphaOf(fg, 0.12f)))
+            }
+            6 -> c.drawCircle(q.cx, q.cy, m * 0.33f, strokeP(alphaOf(fg, 0.12f), m * 0.012f))
+            8 -> c.rrect(q.w * 0.12f, q.h * 0.12f, q.w * 0.88f, q.h * 0.88f, m * 0.16f, fillP(alphaOf(fg, 0.12f)))
+        }
+
+        for ((k, r) in rects.withIndex()) {
+            val pkg = apps.getOrNull(k)
+            var drawn = false
+            if (pkg != null) {
+                try {
+                    val d = pm.getApplicationIcon(pkg)
+                    d.setBounds(r.left.toInt(), r.top.toInt(), r.right.toInt(), r.bottom.toInt())
+                    d.draw(c)
+                    drawn = true
+                } catch (_: Exception) {
+                }
+            }
+            if (!drawn) {
+                val col = if (q.id == 0) SAMPLE[k % SAMPLE.size] else alphaOf(fg, 0.1f)
+                c.rrect(r.left, r.top, r.right, r.bottom, r.width() * 0.24f, fillP(col))
+            }
+        }
+        if (q.id != 0 && apps.isEmpty()) {
+            c.txt("Выбери приложения", q.cx, q.h - m * 0.05f, textP(alphaOf(fg, 0.6f), m * 0.065f))
+        }
+    }
+}

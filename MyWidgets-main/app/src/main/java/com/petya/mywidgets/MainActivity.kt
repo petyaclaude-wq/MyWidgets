@@ -1,0 +1,1734 @@
+package com.petya.mywidgets
+
+import android.Manifest
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.ValueAnimator
+import android.app.Activity
+import android.app.AlertDialog
+import android.app.DatePickerDialog
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
+import android.content.res.ColorStateList
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.graphics.Matrix
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.Drawable
+import android.graphics.drawable.RippleDrawable
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
+import android.media.ExifInterface
+import android.net.Uri
+import android.os.Bundle
+import android.os.Looper
+import android.provider.Settings
+import android.text.Editable
+import android.text.TextWatcher
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.animation.DecelerateInterpolator
+import android.widget.Button
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.SeekBar
+import android.widget.Switch
+import android.widget.TextView
+import android.widget.Toast
+import androidx.core.content.FileProvider
+import org.json.JSONObject
+import java.io.File
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
+import java.util.Calendar
+import kotlin.math.max
+
+@Suppress("DEPRECATION", "MissingPermission")
+class MainActivity : Activity() {
+
+    private lateinit var statusView: TextView
+    private lateinit var cityBtn: Button
+    private lateinit var listBox: LinearLayout
+    private lateinit var gridBox: LinearLayout
+    private lateinit var bannerText: TextView
+    private lateinit var bannerCancel: Button
+    private lateinit var myScroll: ScrollView
+    private lateinit var libScroll: ScrollView
+    private lateinit var rootView: FrameLayout
+    private lateinit var backdrop: BackdropView
+    private lateinit var panel: LinearLayout
+    private lateinit var glassRow: LinearLayout
+    private lateinit var glassSwitch: Switch
+    private lateinit var glassSeek: SeekBar
+    private lateinit var glassLabel: TextView
+    private val tabBtns = mutableListOf<Button>()
+    private val chipBtns = mutableListOf<Button>()
+    private var pendingBgId = 0
+    private var libType = 0
+    private var libTarget = 0
+    private var currentTab = 0
+
+    private val REQUEST_BACKUP_EXPORT = 4101
+    private val REQUEST_BACKUP_IMPORT = 4102
+
+    private val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
+    private val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
+
+    // тема оформления считается из одного цвета
+    private val DEF_UI = 0xFFFACC15.toInt()
+    private var uiColor = 0xFFFACC15.toInt()
+    private var glassOn = false
+    private var glassPct = 50
+    private var glassTransparency = 68
+    private var glassBlur = 12
+    private var glassHighlights = true
+    private var glassReflections = true
+    private var glassEdge = true
+    private var BG = 0xFFFEFCE8.toInt()
+    private var INK = 0xFF1F2937.toInt()
+    private var SUB = 0xFF6B7280.toInt()
+    private var TONE = 0xFFFEF08A.toInt()
+    private var TONE2 = 0xFFFDE68A.toInt()
+
+    private fun loadTheme() {
+        uiColor = Store.num(this, "ui_color", DEF_UI)
+        glassOn = Store.num(this, "ui_glass_on", 0) == 1
+        glassPct = Store.num(this, "ui_glass", 50)
+        glassTransparency = Store.num(this, "ui_glass_transparency", 68)
+        glassBlur = Store.num(this, "ui_glass_blur", 12)
+        glassHighlights = Store.num(this, "ui_glass_highlights", 1) == 1
+        glassReflections = Store.num(this, "ui_glass_reflections", 1) == 1
+        glassEdge = Store.num(this, "ui_glass_edge", 1) == 1
+        computeTheme()
+    }
+
+    private fun computeTheme() {
+        val hsv = FloatArray(3)
+        Color.colorToHSV(uiColor, hsv)
+        val k = (hsv[1] / 0.6f).coerceIn(0f, 1f)
+        fun c(sat: Float, v: Float) = Color.HSVToColor(floatArrayOf(hsv[0], (sat * k).coerceIn(0f, 1f), v))
+        BG = c(0.07f, 1f)
+        TONE = c(0.42f, 1f)
+        TONE2 = c(0.55f, 0.98f)
+        INK = c(0.25f, 0.20f)
+        SUB = c(0.12f, 0.45f)
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        loadTheme()
+        window.statusBarColor = BG
+        window.navigationBarColor = BG
+        window.decorView.systemUiVisibility =
+            View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+
+        rootView = FrameLayout(this)
+        backdrop = BackdropView(this)
+        rootView.addView(backdrop, FrameLayout.LayoutParams(MATCH, MATCH))
+
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val content = FrameLayout(this)
+        myScroll = ScrollView(this).apply { isVerticalScrollBarEnabled = false; addView(buildMyTab()) }
+        libScroll = ScrollView(this).apply { isVerticalScrollBarEnabled = false; addView(buildLibTab()) }
+        content.addView(myScroll)
+        content.addView(libScroll)
+        col.addView(content, LinearLayout.LayoutParams(MATCH, 0, 1f))
+
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            background = cardDrawable(30)
+            tag = "bar"
+            setPadding(dp(6), dp(6), dp(6), dp(6))
+        }
+        for ((i, name) in listOf("Мои виджеты", "Библиотека").withIndex()) {
+            val b = Button(this).apply {
+                text = name
+                textSize = 14f
+                setOnClickListener { selectTab(i) }
+            }
+            tabBtns.add(b)
+            bar.addView(b, LinearLayout.LayoutParams(0, dp(44), 1f))
+        }
+        col.addView(bar, LinearLayout.LayoutParams(MATCH, WRAP).apply {
+            setMargins(dp(16), 0, dp(16), dp(14))
+        })
+
+        rootView.addView(col, FrameLayout.LayoutParams(MATCH, MATCH))
+        setContentView(rootView)
+        backdrop.set(uiColor, glassOn, glassPct / 100f, glassBlur.toFloat())
+        selectTab(0)
+        tintControls()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refreshStatus()
+        rebuildList()
+    }
+
+    // ---------- Стиль ----------
+
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+
+    private fun shape(fill: Int, radiusDp: Int, stroke: Int = 0): GradientDrawable =
+        GradientDrawable().apply {
+            setColor(fill)
+            cornerRadius = dp(radiusDp).toFloat()
+            if (stroke != 0) setStroke(dp(1), stroke)
+        }
+
+    /** Карточка: матовая, а при «жидком стекле» прозрачная с бликом и светлой кромкой. */
+    private fun cardDrawable(radius: Int = 20): Drawable {
+        if (!glassOn) return shape(alphaOf(BG, 0.7f), radius, TONE2)
+        return GlassSurfaceDrawable(
+            dp(radius + (glassPct / 12)).toFloat(), BG,
+            glassPct / 100f, dp(1).toFloat(), glassTransparency / 100f,
+            glassHighlights, glassReflections, glassEdge
+        )
+    }
+
+    private fun styleBtn(b: Button, fill: Int, stroke: Int, radius: Int = 24) {
+        val t = if (glassOn) glassPct / 100f else 0f
+        val f = if (glassOn && Color.alpha(fill) > 0) alphaOf(fill, 0.92f - 0.50f * t) else fill
+        val st = if (glassOn && stroke != 0) alphaOf(0xFFFFFFFF.toInt(), 0.30f + 0.50f * t) else stroke
+        val buttonSurface: Drawable = if (glassOn) {
+            GlassSurfaceDrawable(
+                dp(radius).toFloat(), if (fill == 0x00000000) BG else fill, t, dp(1).toFloat(),
+                glassTransparency / 100f, glassHighlights, glassReflections, glassEdge
+            )
+        } else shape(f, radius, st)
+        b.background = RippleDrawable(ColorStateList.valueOf(0x22000000), buttonSurface, null)
+        b.setTextColor(INK)
+        b.isAllCaps = false
+        b.stateListAnimator = null
+        b.tag = (if (fill == 0x00000000) "ghost:" else "btn:") + radius
+    }
+
+    private fun btn(t: String, a: () -> Unit) = Button(this).apply {
+        text = t
+        textSize = 14f
+        styleBtn(this, TONE, TONE2)
+        setOnClickListener { a() }
+    }
+
+    private fun card(): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        background = cardDrawable()
+        tag = "card"
+        setPadding(dp(14), dp(12), dp(14), dp(14))
+    }
+
+    private fun lp(w: Int, h: Int, top: Int = 0) =
+        LinearLayout.LayoutParams(w, h).apply { topMargin = dp(top) }
+
+    private fun title(t: String) = TextView(this).apply {
+        text = t
+        textSize = 32f
+        setTextColor(INK)
+        typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
+    }
+
+    private fun say(msg: String) = runOnUiThread { statusView.text = msg }
+
+    private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+
+    private fun versionName(): String = try {
+        packageManager.getPackageInfo(packageName, 0).versionName?.takeIf { it.isNotBlank() } ?: "2.5.0"
+    } catch (_: Exception) { "2.5.0" }
+
+    private fun refreshStatus() {
+        val info = packageManager.getPackageInfo(packageName, 0)
+        val version = versionName()
+        val cur = if (android.os.Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
+        val city = Store.str(this, "city")
+        cityBtn.text = if (city.isBlank()) "Определить город" else "$city · обновить"
+        say("My Widgets V$version · сборка $cur")
+    }
+
+    private fun widgetIds(cls: Class<*>): IntArray =
+        AppWidgetManager.getInstance(this).getAppWidgetIds(ComponentName(this, cls))
+
+    private fun libraryWidgetIds(): IntArray = LibraryWidget.allIds(this)
+
+    private fun isLib(id: Int): Boolean = libraryWidgetIds().contains(id)
+
+    private fun defFor(id: Int): Int {
+        if (widgetIds(MyWidget::class.java).contains(id)) return Store.DEF_PHOTO
+        val pr = Store.preset(this, id)
+        if (pr != null && isLib(id)) return Library.theme(pr.type, pr.variant).bg
+        return Store.DEF_FOLDER
+    }
+
+    private fun selectTab(i: Int) {
+        currentTab = i
+        myScroll.visibility = if (i == 0) View.VISIBLE else View.GONE
+        libScroll.visibility = if (i == 1) View.VISIBLE else View.GONE
+        for ((k, b) in tabBtns.withIndex()) {
+            if (k == i) styleBtn(b, TONE, TONE2, 22) else styleBtn(b, 0x00000000, 0, 22)
+        }
+    }
+
+    // ---------- Смена оформления «на лету» ----------
+
+    private fun applyTheme() {
+        val oi = INK
+        val os = SUB
+        computeTheme()
+        window.statusBarColor = BG
+        window.navigationBarColor = BG
+        backdrop.set(uiColor, glassOn, glassPct / 100f, glassBlur.toFloat())
+        restyle(rootView, oi, os)
+        styleChips()
+        selectTab(currentTab)
+        tintControls()
+    }
+
+    private fun restyle(v: View, oi: Int, os: Int) {
+        val tg = v.tag as? String
+        if (v is Button) {
+            if (tg != null && tg.startsWith("btn:")) styleBtn(v, TONE, TONE2, tg.substring(4).toInt())
+            else if (tg != null && tg.startsWith("ghost:")) styleBtn(v, 0x00000000, TONE2, tg.substring(6).toInt())
+        } else if (v is TextView) {
+            if (v.currentTextColor == oi) v.setTextColor(INK)
+            else if (v.currentTextColor == os) v.setTextColor(SUB)
+        }
+        if (tg == "card") v.background = cardDrawable()
+        if (tg == "bar") v.background = cardDrawable(30)
+        if (v is ViewGroup) for (i in 0 until v.childCount) restyle(v.getChildAt(i), oi, os)
+    }
+
+    private fun tintControls() {
+        glassSwitch.thumbTintList = ColorStateList.valueOf(INK)
+        glassSwitch.trackTintList = ColorStateList.valueOf(TONE2)
+        glassSeek.thumbTintList = ColorStateList.valueOf(INK)
+        glassSeek.progressTintList = ColorStateList.valueOf(INK)
+        glassSeek.progressBackgroundTintList = ColorStateList.valueOf(TONE2)
+    }
+
+    // ---------- Плавное разворачивание ----------
+
+    private fun expand(v: View) {
+        v.measure(
+            View.MeasureSpec.makeMeasureSpec(resources.displayMetrics.widthPixels - dp(40), View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        )
+        val target = v.measuredHeight
+        v.layoutParams.height = 0
+        v.alpha = 0f
+        v.visibility = View.VISIBLE
+        ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 320
+            interpolator = DecelerateInterpolator()
+            addUpdateListener {
+                val f = it.animatedValue as Float
+                v.layoutParams.height = (target * f).toInt()
+                v.alpha = f
+                v.requestLayout()
+            }
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(a: Animator) {
+                    v.layoutParams.height = WRAP
+                    v.requestLayout()
+                }
+            })
+            start()
+        }
+    }
+
+    private fun collapse(v: View) {
+        val start = v.height
+        ValueAnimator.ofFloat(1f, 0f).apply {
+            duration = 260
+            interpolator = DecelerateInterpolator()
+            addUpdateListener {
+                val f = it.animatedValue as Float
+                v.layoutParams.height = (start * f).toInt()
+                v.alpha = f
+                v.requestLayout()
+            }
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(a: Animator) {
+                    v.visibility = View.GONE
+                    v.layoutParams.height = WRAP
+                    v.alpha = 1f
+                }
+            })
+            start()
+        }
+    }
+
+    // ---------- Вкладка «Мои виджеты» ----------
+
+    private fun buildPanel(): LinearLayout {
+        val p = card()
+        p.visibility = View.GONE
+
+        p.addView(label("Цвет приложения"))
+        val picker = ColorPickerView(this)
+        picker.onPick = { c ->
+            uiColor = c or 0xFF000000.toInt()
+            Store.setNum(this, "ui_color", uiColor)
+            applyTheme()
+        }
+        p.addView(picker, LinearLayout.LayoutParams(MATCH, dp(160)))
+        p.addView(btn("Вернуть жёлтый") {
+            uiColor = DEF_UI
+            Store.setNum(this, "ui_color", uiColor)
+            applyTheme()
+        }, lp(MATCH, WRAP, 8))
+
+        val sw = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        sw.addView(
+            TextView(this).apply { text = "Эффект жидкого стекла"; textSize = 15f; setTextColor(INK) },
+            LinearLayout.LayoutParams(0, WRAP, 1f)
+        )
+        glassRow = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = if (glassOn) View.VISIBLE else View.GONE
+        }
+        glassLabel = TextView(this).apply {
+            text = "Выраженность стекла: $glassPct%"
+            textSize = 13f
+            setTextColor(SUB)
+            setPadding(0, dp(8), 0, 0)
+        }
+        glassSeek = SeekBar(this).apply {
+            max = 20
+            progress = glassPct / 5
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(s: SeekBar?, pr: Int, fromUser: Boolean) {
+                    if (!fromUser) return
+                    glassPct = pr * 5
+                    glassLabel.text = "Выраженность стекла: $glassPct%"
+                    Store.setNum(this@MainActivity, "ui_glass", glassPct)
+                    applyTheme()
+                }
+
+                override fun onStartTrackingTouch(s: SeekBar?) {}
+                override fun onStopTrackingTouch(s: SeekBar?) {}
+            })
+        }
+        glassRow.addView(glassLabel)
+        glassRow.addView(glassSeek)
+
+        glassSwitch = Switch(this).apply {
+            isChecked = glassOn
+            setOnCheckedChangeListener { _, on ->
+                glassOn = on
+                Store.setNum(this@MainActivity, "ui_glass_on", if (on) 1 else 0)
+                if (on) expand(glassRow) else collapse(glassRow)
+                applyTheme()
+            }
+        }
+        sw.addView(glassSwitch)
+        p.addView(sw, lp(MATCH, WRAP, 16))
+        p.addView(glassRow, lp(MATCH, WRAP, 0))
+
+        p.addView(label("Виджеты и приложение"))
+        p.addView(btn("Конструктор Liquid Glass") { showGlassConstructor() })
+        p.addView(btn("Подключить музыкальный плеер") { MusicSessions.requestAccess(this) }, lp(MATCH, WRAP, 8))
+        p.addView(btn("Добавить QR-сканер 1×1") { pinQrWidget() }, lp(MATCH, WRAP, 8))
+        p.addView(btn("Цвет всех виджетов сразу") { allColorDialog() }, lp(MATCH, WRAP, 8))
+        p.addView(btn("Обновить приложение") { checkUpdate() }, lp(MATCH, WRAP, 8))
+        p.addView(btn("Создать резервную копию") { createBackupPicker() }, lp(MATCH, WRAP, 8))
+        p.addView(btn("Восстановить резервную копию") {
+            AlertDialog.Builder(this)
+                .setTitle("Восстановить данные?")
+                .setMessage("Текущие настройки будут заменены данными из архива. Сначала сохрани отдельную резервную копию текущего состояния.")
+                .setPositiveButton("Продолжить") { _, _ -> restoreBackupPicker() }
+                .setNegativeButton("Отмена", null)
+                .show()
+        }, lp(MATCH, WRAP, 8))
+        p.addView(TextView(this).apply {
+            text = "Копируются настройки и изображения. Расположение виджетов на рабочем столе Android не переносится."
+            textSize = 12f
+            setTextColor(SUB)
+            setPadding(dp(4), dp(6), dp(4), 0)
+        }, lp(MATCH, WRAP, 4))
+        return p
+    }
+
+    private fun buildMyTab(): View {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(28), dp(20), dp(20))
+        }
+        val head = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        head.addView(title("My Widgets V${versionName()}").apply { textSize = 24f }, LinearLayout.LayoutParams(0, WRAP, 1f))
+        head.addView(Button(this).apply {
+            text = "Оформление"
+            textSize = 12f
+            setPadding(dp(14), 0, dp(14), 0)
+            styleBtn(this, TONE, TONE2, 20)
+            setOnClickListener {
+                if (panel.visibility == View.VISIBLE) collapse(panel) else expand(panel)
+            }
+        }, LinearLayout.LayoutParams(WRAP, dp(38)))
+        box.addView(head)
+
+        statusView = TextView(this).apply {
+            textSize = 13f
+            setTextColor(SUB)
+            setPadding(dp(2), dp(4), 0, dp(8))
+        }
+        box.addView(statusView)
+        cityBtn = Button(this).apply {
+            textSize = 12f
+            setPadding(dp(14), 0, dp(14), 0)
+            styleBtn(this, 0x00000000, TONE2, 18)
+            setOnClickListener { requestLocation() }
+        }
+        box.addView(cityBtn, LinearLayout.LayoutParams(WRAP, dp(34)))
+
+        panel = buildPanel()
+        box.addView(panel, lp(MATCH, WRAP, 14))
+
+        box.addView(TextView(this).apply {
+            text = "Мои виджеты"
+            textSize = 13f
+            setTextColor(SUB)
+            setPadding(dp(4), dp(22), 0, dp(6))
+        })
+        listBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        box.addView(listBox)
+
+        box.addView(btn("Добавить QR-сканер 1×1") { pinQrWidget() }, lp(MATCH, WRAP, 12))
+        box.addView(TextView(this).apply {
+            text = "Добавить остальные виджеты: долгий тап по рабочему столу → Виджеты → My Widgets. " +
+                "Выбери дизайн во вкладке «Библиотека» — подходящий размер виджета назначится автоматически. QR-сканер занимает одну клетку и открывает камеру по нажатию."
+            textSize = 12f
+            setTextColor(SUB)
+            setPadding(dp(4), dp(14), dp(4), 0)
+        })
+        return box
+    }
+
+    private fun rebuildList() {
+        listBox.removeAllViews()
+        val folders = widgetIds(FolderWidget::class.java)
+        val photos = widgetIds(MyWidget::class.java)
+        val libs = libraryWidgetIds()
+        val qrWidgets = QrWidget.ids(this)
+        if (folders.isEmpty() && photos.isEmpty() && libs.isEmpty() && qrWidgets.isEmpty()) {
+            listBox.addView(TextView(this).apply {
+                text = "Виджетов на рабочем столе пока нет."
+                textSize = 14f
+                setTextColor(INK)
+                setPadding(dp(4), 0, 0, 0)
+            })
+            return
+        }
+        for (id in folders) {
+            listBox.addView(
+                row(
+                    "Папка #$id",
+                    listOf<Pair<String, () -> Unit>>(
+                        "Цвет" to { colorDialog(id) },
+                        "Фото" to { bgDialog(id) },
+                        "Приложения" to { appsDialog(id) }
+                    )
+                ),
+                lp(MATCH, WRAP, 10)
+            )
+        }
+        for (id in photos) {
+            listBox.addView(
+                row(
+                    "Фото и часы #$id",
+                    listOf<Pair<String, () -> Unit>>(
+                        "Цвет" to { colorDialog(id) },
+                        "Фото" to { bgDialog(id) }
+                    )
+                ),
+                lp(MATCH, WRAP, 10)
+            )
+        }
+        for (id in qrWidgets) {
+            listBox.addView(row("QR-сканер #$id", listOf("Открыть" to { startActivity(Intent(this, QrScanActivity::class.java)) })), lp(MATCH, WRAP, 10))
+        }
+        for (id in libs) {
+            val pr = Store.preset(this, id)
+            val type = pr?.type ?: 0
+            val acts = mutableListOf<Pair<String, () -> Unit>>(
+                "Сменить вид" to {
+                    libTarget = id
+                    libType = type
+                    styleChips()
+                    updateBanner()
+                    rebuildGrid()
+                    selectTab(1)
+                },
+                "Цвет" to { colorDialog(id) },
+                "Элементы" to { elementEditorDialog(id) }
+            )
+            when (type) {
+                Library.T_MUSIC -> acts.add("Подключить" to { MusicSessions.requestAccess(this) })
+                Library.T_PHOTO -> acts.add("Фото" to { bgDialog(id) })
+                Library.T_NOTE -> acts.add("Настроить" to { noteDialog(id) })
+                Library.T_DAYS -> acts.add("Настроить" to { dayDialog(id) })
+                Library.T_FOLDER, Library.T_APPS -> acts.add("Приложения" to { appsDialog(id) })
+            }
+            val typeName = Library.types.getOrNull(Library.typeIds.indexOf(type)) ?: "Виджет"
+            listBox.addView(row("$typeName #$id", acts), lp(MATCH, WRAP, 10))
+        }
+    }
+
+    private fun row(title: String, acts: List<Pair<String, () -> Unit>>): LinearLayout {
+        val c = card()
+        c.addView(TextView(this).apply { text = title; textSize = 15f; setTextColor(INK) })
+        val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        for ((i, pr) in acts.withIndex()) {
+            val b = Button(this).apply {
+                text = pr.first
+                textSize = 12f
+                styleBtn(this, TONE, TONE2, 20)
+                setOnClickListener { pr.second() }
+            }
+            line.addView(b, LinearLayout.LayoutParams(0, dp(42), 1f).apply {
+                if (i > 0) leftMargin = dp(6)
+            })
+        }
+        c.addView(line, lp(MATCH, WRAP, 10))
+        return c
+    }
+
+    // ---------- Вкладка «Библиотека» ----------
+
+    private fun label(t: String) = TextView(this).apply {
+        text = t
+        textSize = 12f
+        setTextColor(SUB)
+        setPadding(dp(4), dp(12), 0, dp(6))
+    }
+
+    private fun chipRow(names: List<String>, store: MutableList<Button>, onPick: (Int) -> Unit): View {
+        val sv = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+        val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        for ((i, name) in names.withIndex()) {
+            val b = Button(this).apply {
+                text = name
+                textSize = 12f
+                minWidth = 0
+                minimumWidth = 0
+                setPadding(dp(14), 0, dp(14), 0)
+                setOnClickListener { onPick(i) }
+            }
+            store.add(b)
+            line.addView(b, LinearLayout.LayoutParams(WRAP, dp(38)).apply {
+                if (i > 0) leftMargin = dp(6)
+            })
+        }
+        sv.addView(line)
+        return sv
+    }
+
+    private fun buildLibTab(): View {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(28), dp(20), dp(20))
+        }
+        box.addView(title("Библиотека"))
+        box.addView(TextView(this).apply {
+            text = "${Library.types.size * Library.VARIANTS} разных дизайнов: " +
+                "${Library.types.size} типов по ${Library.VARIANTS} видов"
+            textSize = 13f
+            setTextColor(SUB)
+            setPadding(0, dp(4), 0, dp(6))
+        })
+
+        box.addView(label("Тип виджета"))
+        box.addView(chipRow(Library.types, chipBtns) { libType = Library.typeIds[it]; styleChips(); rebuildGrid() })
+        styleChips()
+
+        val banner = card()
+        bannerText = TextView(this).apply { textSize = 13f; setTextColor(INK) }
+        bannerCancel = Button(this).apply {
+            text = "Отмена"
+            textSize = 12f
+            styleBtn(this, TONE, TONE2, 20)
+            setOnClickListener { libTarget = 0; updateBanner() }
+        }
+        banner.addView(bannerText)
+        banner.addView(bannerCancel, lp(WRAP, dp(38), 8))
+        box.addView(banner, lp(MATCH, WRAP, 14))
+
+        box.addView(label("Выбери вид"))
+        gridBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        box.addView(gridBox)
+        updateBanner()
+        rebuildGrid()
+        return box
+    }
+
+    private fun styleChips() {
+        for ((i, b) in chipBtns.withIndex()) {
+            if (Library.typeIds.getOrNull(i) == libType) styleBtn(b, TONE, TONE2, 19) else styleBtn(b, 0x00000000, TONE2, 19)
+        }
+    }
+
+    private fun updateBanner() {
+        if (libTarget == 0) {
+            bannerText.text = "Нажми на понравившийся вид, и виджет появится на рабочем столе " +
+                "(лаунчер попросит подтвердить). Цвет потом меняется кнопкой «Цвет»."
+            bannerCancel.visibility = View.GONE
+        } else {
+            bannerText.text = "Новый вид для виджета #$libTarget: нажми на понравившийся."
+            bannerCancel.visibility = View.VISIBLE
+        }
+    }
+
+    private fun rebuildGrid() {
+        gridBox.removeAllViews()
+        val gap = dp(10)
+        val tw = (resources.displayMetrics.widthPixels - dp(40) - gap) / 2
+        var v = 0
+        while (v < Library.VARIANTS) {
+            val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            for (k in 0 until 2) {
+                val idx = v + k
+                val profile = Library.preferredProfile(libType, idx)
+                val previewHeight = when (profile) {
+                    "wide" -> (tw * 0.62f).toInt()
+                    "tall" -> (tw * 1.34f).toInt()
+                    else -> tw
+                }
+                val iv = ImageView(this).apply {
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+                    setOnClickListener { onPreset(libType, idx) }
+                }
+                try {
+                    val previewW = when (profile) { "wide" -> 180; "tall" -> 110; else -> 150 }
+                    val previewH = when (profile) { "wide" -> 110; "tall" -> 180; else -> 150 }
+                    iv.setImageBitmap(LibRender.render(this, 0, libType, idx, previewW, previewH))
+                } catch (_: Exception) {
+                }
+                line.addView(iv, LinearLayout.LayoutParams(tw, previewHeight).apply { if (k == 0) rightMargin = gap })
+            }
+            gridBox.addView(line, lp(MATCH, WRAP).apply { bottomMargin = gap })
+            v += 2
+        }
+    }
+
+    private fun onPreset(type: Int, variant: Int) {
+        if (libTarget != 0) {
+            Store.setPreset(this, libTarget, type, variant)
+            Store.clearColor(this, libTarget)
+            WidgetUpdater.render(this)
+            libTarget = 0
+            updateBanner()
+            toast("Вид применён")
+            selectTab(0)
+            rebuildList()
+            return
+        }
+        Store.setPending(this, type, variant)
+        // Размер выбирается автоматически под композицию выбранного макета.
+        val provider = when (Library.preferredProfile(type, variant)) {
+            "wide" -> LibraryWidgetWide::class.java
+            "tall" -> LibraryWidgetTall::class.java
+            "large" -> LibraryWidgetLarge::class.java
+            else -> LibraryWidget::class.java
+        }
+        val sizeLabel = when (provider) {
+            LibraryWidgetWide::class.java -> "3×2"
+            LibraryWidgetLarge::class.java -> "4×4"
+            LibraryWidgetTall::class.java -> "2×3"
+            else -> "2×2"
+        }
+        val mgr = AppWidgetManager.getInstance(this)
+        if (mgr.isRequestPinAppWidgetSupported) {
+            mgr.requestPinAppWidget(ComponentName(this, provider), null, null)
+        } else {
+            toast("Добавь виджет «Из библиотеки — $sizeLabel» вручную — дизайн уже выбран")
+        }
+    }
+
+    // ---------- Конструктор Liquid Glass ----------
+
+    private fun showGlassConstructor() {
+        glassOn = true
+        if (::glassSwitch.isInitialized && !glassSwitch.isChecked) glassSwitch.isChecked = true
+        if (::glassRow.isInitialized) glassRow.visibility = View.VISIBLE
+        Store.setNum(this, "ui_glass_on", 1)
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(12), dp(18), dp(8))
+        }
+        val preview = FrameLayout(this).apply {
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(0xFF3B82F6.toInt(), 0xFF8B5CF6.toInt(), 0xFFEC4899.toInt())
+            ).also { it.cornerRadius = dp(24).toFloat() }
+        }
+        val surface = TextView(this).apply {
+            text = "14:37\nMy Widgets · Liquid Glass"
+            gravity = Gravity.CENTER
+            textSize = 20f
+            setTextColor(Color.WHITE)
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        }
+        preview.addView(surface, FrameLayout.LayoutParams(MATCH, MATCH).apply { setMargins(dp(10), dp(10), dp(10), dp(10)) })
+        content.addView(preview, LinearLayout.LayoutParams(MATCH, dp(116)))
+
+        fun repaint() {
+            surface.background = GlassSurfaceDrawable(
+                dp(20).toFloat(), 0xFF9AC8FF.toInt(), glassPct / 100f, dp(1).toFloat(),
+                glassTransparency / 100f, glassHighlights, glassReflections, glassEdge
+            )
+            backdrop.set(uiColor, glassOn, glassPct / 100f, glassBlur.toFloat())
+        }
+        fun slider(name: String, current: Int, maxValue: Int, suffix: String, onChange: (Int) -> Unit) {
+            val row = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            val label = TextView(this).apply {
+                text = "$name: $current$suffix"
+                textSize = 13f
+                setTextColor(INK)
+            }
+            val seek = SeekBar(this).apply {
+                max = maxValue
+                progress = current.coerceIn(0, maxValue)
+                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
+                        if (!fromUser) return
+                        label.text = "$name: $progress$suffix"
+                        onChange(progress)
+                        repaint()
+                    }
+                    override fun onStartTrackingTouch(sb: SeekBar?) {}
+                    override fun onStopTrackingTouch(sb: SeekBar?) {}
+                })
+            }
+            row.addView(label)
+            row.addView(seek)
+            content.addView(row, lp(MATCH, WRAP, 6))
+        }
+        slider("Сила стекла", glassPct, 100, "%") {
+            glassPct = it; Store.setNum(this, "ui_glass", it)
+        }
+        slider("Прозрачность", glassTransparency, 95, "%") {
+            glassTransparency = it.coerceAtLeast(8); Store.setNum(this, "ui_glass_transparency", glassTransparency)
+        }
+        slider("Размытие фона", glassBlur, 30, " px") {
+            glassBlur = it; Store.setNum(this, "ui_glass_blur", it)
+        }
+        fun toggle(text: String, checked: Boolean, key: String, update: (Boolean) -> Unit) {
+            val sw = Switch(this).apply {
+                this.text = text
+                isChecked = checked
+                setTextColor(INK)
+                setOnCheckedChangeListener { _, on ->
+                    Store.setNum(this@MainActivity, key, if (on) 1 else 0)
+                    update(on)
+                    repaint()
+                }
+            }
+            content.addView(sw, lp(MATCH, WRAP, 4))
+        }
+        toggle("Верхние блики", glassHighlights, "ui_glass_highlights") { glassHighlights = it }
+        toggle("Диагональные отражения", glassReflections, "ui_glass_reflections") { glassReflections = it }
+        toggle("Стеклянная кромка", glassEdge, "ui_glass_edge") { glassEdge = it }
+        repaint()
+        val scroll = ScrollView(this).apply { addView(content) }
+        AlertDialog.Builder(this)
+            .setTitle("Конструктор Liquid Glass")
+            .setView(scroll)
+            .setPositiveButton("Готово") { _, _ -> applyTheme() }
+            .setNeutralButton("Сбросить") { _, _ ->
+                glassPct = 50; glassTransparency = 68; glassBlur = 12
+                glassHighlights = true; glassReflections = true; glassEdge = true; glassOn = true
+                Store.setNum(this, "ui_glass", glassPct)
+                Store.setNum(this, "ui_glass_transparency", glassTransparency)
+                Store.setNum(this, "ui_glass_blur", glassBlur)
+                Store.setNum(this, "ui_glass_highlights", 1)
+                Store.setNum(this, "ui_glass_reflections", 1)
+                Store.setNum(this, "ui_glass_edge", 1)
+                Store.setNum(this, "ui_glass_on", 1)
+                applyTheme()
+            }
+            .setNegativeButton("Закрыть") { _, _ -> applyTheme() }
+            .show()
+    }
+
+    // ---------- Редактор элементов виджета ----------
+
+    private fun elementEditorDialog(id: Int) {
+        val preset = Store.preset(this, id) ?: return
+        val baseTheme = Library.theme(preset.type, preset.variant)
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(10), dp(16), dp(8))
+        }
+        val preview = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            contentDescription = "Предпросмотр оформления виджета"
+            background = shape(0x14000000, 18)
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+        }
+        content.addView(preview, LinearLayout.LayoutParams(MATCH, dp(142)))
+
+        val tabRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        content.addView(tabRow, lp(MATCH, WRAP, 10))
+        val controls = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        content.addView(controls, lp(MATCH, WRAP, 8))
+        val scroll = ScrollView(this).apply { addView(content) }
+        val tabNames = listOf("Текст", "Иконка", "Фон", "Рамка")
+        var activeTab = 0
+
+        fun refreshPreview() {
+            try {
+                preview.setImageBitmap(LibRender.render(this, id, preset.type, preset.variant, 240, 150))
+            } catch (_: Exception) {
+                preview.setImageDrawable(null)
+            }
+        }
+
+        fun section(name: String) {
+            controls.addView(TextView(this).apply {
+                text = name
+                textSize = 14f
+                setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+                setTextColor(INK)
+                setPadding(dp(2), dp(9), 0, dp(3))
+            }, lp(MATCH, WRAP, 2))
+        }
+
+        fun colorControl(label: String, key: String, defaultColor: Int) {
+            val current = Store.num(this, key, defaultColor)
+            controls.addView(btn(label) {
+                showColorDialog(label, Store.num(this, key, current)) { color ->
+                    Store.setNum(this, key, color)
+                    WidgetUpdater.render(this)
+                    refreshPreview()
+                }
+            }, lp(MATCH, WRAP, 5))
+        }
+
+        fun sliderControl(label: String, key: String, minValue: Int, maxValue: Int, defaultValue: Int, suffix: String = "") {
+            val row = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            val value = Store.num(this, key, defaultValue).coerceIn(minValue, maxValue)
+            val valueLabel = TextView(this).apply {
+                text = "$label: $value$suffix"
+                textSize = 12f
+                setTextColor(SUB)
+            }
+            val seek = SeekBar(this).apply {
+                max = maxValue - minValue
+                progress = value - minValue
+                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
+                        if (!fromUser) return
+                        val selected = progress + minValue
+                        valueLabel.text = "$label: $selected$suffix"
+                        Store.setNum(this@MainActivity, key, selected)
+                        WidgetUpdater.render(this@MainActivity)
+                        refreshPreview()
+                    }
+                    override fun onStartTrackingTouch(sb: SeekBar?) {}
+                    override fun onStopTrackingTouch(sb: SeekBar?) {}
+                })
+            }
+            row.addView(valueLabel)
+            row.addView(seek)
+            controls.addView(row, lp(MATCH, WRAP, 4))
+        }
+
+        fun renderTab(index: Int) {
+            activeTab = index
+            tabRow.removeAllViews()
+            for ((i, name) in tabNames.withIndex()) {
+                val tab = btn(name) { renderTab(i) }
+                tab.textSize = 11f
+                styleBtn(tab, if (i == activeTab) TONE else 0x00000000, TONE2, 12)
+                tabRow.addView(tab, LinearLayout.LayoutParams(0, dp(40), 1f).apply {
+                    if (i > 0) leftMargin = dp(3)
+                })
+            }
+            controls.removeAllViews()
+            when (index) {
+                0 -> {
+                    section("Текст")
+                    colorControl("Цвет текста", "elem_text_color_$id", baseTheme.fg)
+                    sliderControl("Размер текста", "elem_text_scale_$id", 75, 135, 100, "%")
+                }
+                1 -> {
+                    section("Иконки и акценты")
+                    colorControl("Цвет иконок и акцентов", "elem_icon_color_$id", baseTheme.accent)
+                }
+                2 -> {
+                    section("Фон виджета")
+                    val bgDefault = Store.colorOf(this, id, baseTheme.bg)
+                    colorControl("Цвет фона", "elem_bg_color_$id", bgDefault)
+                    sliderControl("Прозрачность фона", "elem_bg_alpha_$id", 15, 100, 100, "%")
+                    sliderControl("Скругление углов", "elem_radius_$id", 6, 40, 22, " dp")
+                }
+                3 -> {
+                    section("Рамка и глубина")
+                    colorControl("Цвет рамки", "elem_border_color_$id", baseTheme.accent)
+                    sliderControl("Толщина рамки", "elem_border_width_$id", 0, 6, 0, " dp")
+                    val shadow = Switch(this).apply {
+                        text = "Мягкая тень"
+                        setTextColor(INK)
+                        isChecked = Store.num(this@MainActivity, "elem_shadow_$id", 0) == 1
+                        setOnCheckedChangeListener { _, checked ->
+                            Store.setNum(this@MainActivity, "elem_shadow_$id", if (checked) 1 else 0)
+                            WidgetUpdater.render(this@MainActivity)
+                            refreshPreview()
+                        }
+                    }
+                    controls.addView(shadow, lp(MATCH, WRAP, 4))
+                }
+            }
+            controls.addView(btn("Сбросить настройки оформления") {
+                val defaultBg = Store.colorOf(this, id, baseTheme.bg)
+                val defaultText = if (Color.alpha(defaultBg) < 0x80 || lum(defaultBg) >= 0.5f) 0xFF1F2937.toInt() else Color.WHITE
+                Store.setNum(this, "elem_bg_color_$id", defaultBg)
+                Store.setNum(this, "elem_text_color_$id", if (Store.has(this, "color_$id")) defaultText else baseTheme.fg)
+                Store.setNum(this, "elem_icon_color_$id", baseTheme.accent)
+                Store.setNum(this, "elem_border_color_$id", baseTheme.accent)
+                Store.setNum(this, "elem_text_scale_$id", 100)
+                Store.setNum(this, "elem_bg_alpha_$id", 100)
+                Store.setNum(this, "elem_radius_$id", 22)
+                Store.setNum(this, "elem_border_width_$id", 0)
+                Store.setNum(this, "elem_shadow_$id", 0)
+                WidgetUpdater.render(this)
+                refreshPreview()
+                renderTab(activeTab)
+                toast("Оформление сброшено")
+            }, lp(MATCH, WRAP, 12))
+        }
+
+        refreshPreview()
+        renderTab(0)
+        AlertDialog.Builder(this)
+            .setTitle("Редактор элементов · #$id")
+            .setView(scroll)
+            .setPositiveButton("Готово", null)
+            .show()
+    }
+
+    private fun addSettingSlider(box: LinearLayout, name: String, current: Int, range: Int, suffix: String, onChange: (Int) -> Unit) {
+        val label = TextView(this).apply { text = "$name: $current$suffix"; textSize = 13f; setTextColor(INK) }
+        val seek = SeekBar(this).apply {
+            max = range
+            progress = current.coerceIn(0, range)
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
+                    if (fromUser) { label.text = "$name: $progress$suffix"; onChange(progress) }
+                }
+                override fun onStartTrackingTouch(sb: SeekBar?) {}
+                override fun onStopTrackingTouch(sb: SeekBar?) {}
+            })
+        }
+        box.addView(label); box.addView(seek)
+    }
+
+    private fun pinQrWidget() {
+        val manager = AppWidgetManager.getInstance(this)
+        val component = ComponentName(this, QrWidget::class.java)
+        if (manager.isRequestPinAppWidgetSupported) {
+            manager.requestPinAppWidget(component, null, null)
+        } else {
+            toast("Открой список виджетов Android → My Widgets → QR-сканер")
+        }
+    }
+
+    // ---------- Настройка содержимого виджетов из библиотеки ----------
+
+    private fun padded(v: View): View = LinearLayout(this).apply {
+        setPadding(dp(20), dp(8), dp(20), 0)
+        addView(v, LinearLayout.LayoutParams(MATCH, WRAP))
+    }
+
+    private fun noteDialog(id: Int) {
+        val ctx = this
+        val et = EditText(ctx).apply {
+            setText(Store.str(ctx, "note_$id"))
+            minLines = 3
+            gravity = Gravity.TOP
+        }
+        AlertDialog.Builder(ctx)
+            .setTitle("Заметка")
+            .setView(padded(et))
+            .setPositiveButton("Сохранить") { _, _ ->
+                Store.setStr(ctx, "note_$id", et.text.toString())
+                WidgetUpdater.render(ctx)
+            }
+            .setNegativeButton("Отмена", null)
+            .show()
+    }
+
+    private fun dayDialog(id: Int) {
+        val ctx = this
+        val et = EditText(ctx).apply {
+            hint = "Название, например «Отпуск»"
+            setSingleLine()
+            setText(Store.str(ctx, "dt_$id"))
+        }
+        AlertDialog.Builder(ctx)
+            .setTitle("Счётчик дней")
+            .setView(padded(et))
+            .setPositiveButton("Дальше: дата") { _, _ ->
+                Store.setStr(ctx, "dt_$id", et.text.toString().trim())
+                val epoch = Store.long(ctx, "dd_$id", 0L)
+                val d = if (epoch == 0L) java.time.LocalDate.now() else java.time.LocalDate.ofEpochDay(epoch)
+                DatePickerDialog(ctx, { _, y, m, day ->
+                    Store.setLong(ctx, "dd_$id", java.time.LocalDate.of(y, m + 1, day).toEpochDay())
+                    Store.setLong(ctx, "ds_$id", java.time.LocalDate.now().toEpochDay())
+                    WidgetUpdater.render(ctx)
+                }, d.year, d.monthValue - 1, d.dayOfMonth).show()
+            }
+            .setNegativeButton("Отмена", null)
+            .show()
+    }
+
+    // ---------- Цвет виджета ----------
+
+    private fun colorDialog(id: Int) {
+        val def = defFor(id)
+        showColorDialog("Цвет виджета", Store.colorOf(this, id, def)) { c ->
+            Store.setColor(this, id, c)
+            Store.setNum(this, "elem_bg_color_$id", c)
+            WidgetUpdater.render(this)
+        }
+    }
+
+    private fun allColorDialog() {
+        showColorDialog("Цвет всех виджетов", Store.DEF_FOLDER) { c ->
+            for (id in widgetIds(FolderWidget::class.java)) Store.setColor(this, id, c)
+            for (id in widgetIds(MyWidget::class.java)) Store.setColor(this, id, c)
+            for (id in libraryWidgetIds()) {
+                Store.setColor(this, id, c)
+                Store.setNum(this, "elem_bg_color_$id", c)
+            }
+            WidgetUpdater.render(this)
+        }
+    }
+
+    private fun showColorDialog(title: String, initial: Int, onPick: (Int) -> Unit) {
+        var rgb = initial and 0xFFFFFF
+        var alpha = Color.alpha(initial).let { if (it == 0) 128 else it }
+        alpha = Math.round(Math.round(alpha * 20f / 255f) * 255f / 20f)
+
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(10), dp(20), dp(4))
+        }
+
+        val preview = View(this)
+        fun repaint() {
+            preview.setBackgroundColor(Color.argb(alpha, Color.red(rgb), Color.green(rgb), Color.blue(rgb)))
+        }
+        repaint()
+        box.addView(preview, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(40)))
+
+        val hex = EditText(this).apply {
+            setSingleLine()
+            hint = "#RRGGBB"
+            setText(String.format("#%06X", rgb))
+        }
+        var updating = false
+
+        val picker = ColorPickerView(this)
+        picker.onPick = { c ->
+            rgb = c and 0xFFFFFF
+            repaint()
+            updating = true
+            hex.setText(String.format("#%06X", rgb))
+            updating = false
+        }
+        box.addView(
+            picker,
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(220)).apply {
+                topMargin = dp(10)
+            }
+        )
+
+        hex.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                if (updating) return
+                val t = s.toString().trim().removePrefix("#")
+                if (t.length == 6) {
+                    try {
+                        rgb = t.toInt(16)
+                        repaint()
+                    } catch (_: Exception) {
+                    }
+                }
+            }
+        })
+        box.addView(hex)
+
+        val label = TextView(this).apply {
+            setPadding(0, dp(10), 0, 0)
+            text = "Непрозрачность: ${Math.round(alpha * 20f / 255f) * 5}%"
+        }
+        val seek = SeekBar(this).apply {
+            max = 20
+            progress = Math.round(alpha * 20f / 255f)
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) {
+                    alpha = Math.round(p * 255f / 20f)
+                    label.text = "Непрозрачность: ${p * 5}%"
+                    repaint()
+                }
+
+                override fun onStartTrackingTouch(s: SeekBar?) {}
+                override fun onStopTrackingTouch(s: SeekBar?) {}
+            })
+        }
+        box.addView(label)
+        box.addView(seek)
+
+        AlertDialog.Builder(this)
+            .setTitle(title)
+            .setView(ScrollView(this).apply { addView(box) })
+            .setPositiveButton("Готово") { _, _ ->
+                onPick(Color.argb(alpha, Color.red(rgb), Color.green(rgb), Color.blue(rgb)))
+            }
+            .setNegativeButton("Отмена", null)
+            .show()
+    }
+
+    // ---------- Фото виджета ----------
+
+    private fun bgDialog(id: Int) {
+        AlertDialog.Builder(this)
+            .setTitle("Фото виджета")
+            .setItems(arrayOf("Выбрать фото", "Убрать фото")) { _, which ->
+                if (which == 0) {
+                    pendingBgId = id
+                    val i = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                        type = "image/*"
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                    }
+                    startActivityForResult(i, 3)
+                } else {
+                    Store.bgFile(this, id).delete()
+                    if (isLib(id)) Store.clearColor(this, id) else Store.setColor(this, id, defFor(id))
+                    WidgetUpdater.render(this)
+                }
+            }
+            .show()
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_BACKUP_EXPORT || requestCode == REQUEST_BACKUP_IMPORT) {
+            handleBackupResult(requestCode, resultCode, data)
+            return
+        }
+        if (requestCode != 3 || resultCode != RESULT_OK || data == null) return
+        val u = data.data ?: return
+        val id = pendingBgId
+        Thread {
+            try {
+                val bmp = loadScaled(u, 600)
+                if (bmp != null) {
+                    Store.bgFile(this, id).outputStream().use {
+                        bmp.compress(Bitmap.CompressFormat.JPEG, 90, it)
+                    }
+                    // фото без подкраски; цвет можно добавить сверху кнопкой «Цвет»
+                    if (!isLib(id)) Store.setColor(this, id, Store.colorOf(this, id, defFor(id)) and 0x00FFFFFF)
+                    WidgetUpdater.render(this)
+                }
+            } catch (_: Exception) {
+            }
+        }.start()
+    }
+
+    private fun loadScaled(u: Uri, maxSide: Int): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        contentResolver.openInputStream(u)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        var s = 1
+        while (max(bounds.outWidth, bounds.outHeight) / s > maxSide * 2) s *= 2
+        val opts = BitmapFactory.Options().apply {
+            inSampleSize = s
+            inPreferredConfig = Bitmap.Config.RGB_565
+        }
+        var bmp = contentResolver.openInputStream(u)?.use { BitmapFactory.decodeStream(it, null, opts) }
+            ?: return null
+
+        val orient = try {
+            contentResolver.openInputStream(u)?.use {
+                ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1)
+            } ?: 1
+        } catch (_: Exception) {
+            1
+        }
+        val deg = when (orient) { 6 -> 90f; 3 -> 180f; 8 -> 270f; else -> 0f }
+        val k = maxSide.toFloat() / max(bmp.width, bmp.height)
+        val m = Matrix()
+        if (k < 1f) m.postScale(k, k)
+        if (deg != 0f) m.postRotate(deg)
+        if (!m.isIdentity) bmp = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, true)
+        return bmp
+    }
+
+    // ---------- Приложения в папке ----------
+
+    private fun appLabel(pkg: String): String = try {
+        packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
+    } catch (_: Exception) {
+        pkg
+    }
+
+    private fun appsDialog(id: Int) {
+        val sel = Store.apps(this, id).toMutableList()
+        val preset = Store.preset(this, id)
+        // Количество мест и отметка крупных значков берутся из реальной схемы.
+        val slotRects = when (preset?.type) {
+            Library.T_FOLDER -> DrawFolder.layout(preset.variant, 180f, 120f)
+            Library.T_APPS -> DrawExtra.appRects(180f, 120f) // совместимость со старыми виджетами
+            else -> DrawFolder.layout(10, 180f, 120f) // отдельный старый виджет папки
+        }
+        val maxApps = slotRects.size.coerceAtLeast(1)
+        val smallestSlot = slotRects.minOfOrNull { it.width() } ?: 0f
+        fun isLargeSlot(index: Int): Boolean =
+            (slotRects.getOrNull(index)?.width() ?: 0f) > smallestSlot * 1.20f
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+        }
+
+        fun save() = Store.setApps(this, id, sel)
+
+        fun small(t: String, on: Boolean, a: () -> Unit) = Button(this).apply {
+            text = t
+            isEnabled = on
+            minWidth = 0
+            minimumWidth = 0
+            setPadding(0, 0, 0, 0)
+            setOnClickListener { a() }
+        }
+
+        fun redraw() {
+            box.removeAllViews()
+            box.addView(TextView(this).apply {
+                text = "Занято ${sel.size} из $maxApps. Порядок как в виджете."
+                textSize = 13f
+                setPadding(0, 0, 0, dp(8))
+            })
+            for (i in sel.indices) {
+                val pkg = sel[i]
+                val line = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(0, dp(4), 0, dp(4))
+                }
+                line.addView(
+                    TextView(this).apply { text = "${i + 1}"; textSize = 16f; gravity = Gravity.CENTER },
+                    LinearLayout.LayoutParams(dp(24), LinearLayout.LayoutParams.WRAP_CONTENT)
+                )
+                val icon = ImageView(this)
+                try {
+                    icon.setImageDrawable(packageManager.getApplicationIcon(pkg))
+                } catch (_: Exception) {
+                }
+                line.addView(icon, LinearLayout.LayoutParams(dp(36), dp(36)).apply {
+                    setMargins(dp(6), 0, dp(8), 0)
+                })
+                line.addView(
+                    TextView(this).apply {
+                        text = appLabel(pkg) + if (isLargeSlot(i)) " · большое" else ""
+                        textSize = 14f
+                        maxLines = 2
+                    },
+                    LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                )
+                line.addView(small("▲", i > 0) {
+                    java.util.Collections.swap(sel, i, i - 1); save(); redraw()
+                }, LinearLayout.LayoutParams(dp(40), dp(40)))
+                line.addView(small("▼", i < sel.size - 1) {
+                    java.util.Collections.swap(sel, i, i + 1); save(); redraw()
+                }, LinearLayout.LayoutParams(dp(40), dp(40)))
+                line.addView(small("✕", true) {
+                    sel.removeAt(i); save(); redraw()
+                }, LinearLayout.LayoutParams(dp(40), dp(40)))
+                box.addView(line)
+            }
+            if (sel.size < maxApps) {
+                box.addView(btn("+ Добавить приложения") { pickApps(sel, maxApps) { save(); redraw() } })
+            } else {
+                box.addView(TextView(this).apply {
+                    text = "Папка заполнена. Убери приложение крестиком, чтобы добавить другое."
+                    textSize = 13f
+                    setPadding(0, dp(8), 0, 0)
+                })
+            }
+        }
+
+        redraw()
+        AlertDialog.Builder(this)
+            .setTitle("Приложения в папке")
+            .setView(ScrollView(this).apply { addView(box) })
+            .setPositiveButton("Готово", null)
+            .setOnDismissListener { WidgetUpdater.render(this) }
+            .show()
+    }
+
+    private fun pickApps(sel: MutableList<String>, maxApps: Int, onDone: () -> Unit) {
+        val pm = packageManager
+        val room = maxApps - sel.size
+        val list = pm.queryIntentActivities(
+            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0
+        )
+            .map { it.activityInfo.packageName to it.loadLabel(pm).toString() }
+            .filter { it.first != packageName && it.first !in sel }
+            .distinctBy { it.first }
+            .sortedBy { it.second.lowercase() }
+
+        val labels = list.map { it.second }.toTypedArray()
+        val picked = mutableListOf<String>()
+
+        AlertDialog.Builder(this)
+            .setTitle("Можно добавить ещё $room")
+            .setMultiChoiceItems(labels, BooleanArray(list.size)) { dlg, which, isChecked ->
+                val pkg = list[which].first
+                if (isChecked) {
+                    if (picked.size >= room) {
+                        (dlg as AlertDialog).listView.setItemChecked(which, false)
+                        toast("Мест больше нет")
+                    } else {
+                        picked.add(pkg)
+                    }
+                } else {
+                    picked.remove(pkg)
+                }
+            }
+            .setPositiveButton("Добавить") { _, _ ->
+                sel.addAll(picked)
+                onDone()
+            }
+            .setNegativeButton("Отмена", null)
+            .show()
+    }
+
+    // ---------- Резервная копия ----------
+
+    private fun createBackupPicker() {
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/zip"
+            putExtra(Intent.EXTRA_TITLE, "MyWidgets-backup.zip")
+        }
+        startActivityForResult(intent, REQUEST_BACKUP_EXPORT)
+    }
+
+    private fun restoreBackupPicker() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/zip"
+        }
+        startActivityForResult(intent, REQUEST_BACKUP_IMPORT)
+    }
+
+    private fun handleBackupResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (resultCode != RESULT_OK) return
+        val uri = data?.data ?: return
+        try {
+            when (requestCode) {
+                REQUEST_BACKUP_EXPORT -> {
+                    contentResolver.openOutputStream(uri)?.use { output -> writeBackup(output) }
+                        ?: throw IllegalStateException("Не удалось открыть файл для записи")
+                    toast("Резервная копия создана")
+                }
+                REQUEST_BACKUP_IMPORT -> {
+                    contentResolver.openInputStream(uri)?.use { input -> readBackup(input) }
+                        ?: throw IllegalStateException("Не удалось открыть резервную копию")
+                    WidgetUpdater.render(this)
+                    rebuildList()
+                    refreshStatus()
+                    toast("Данные восстановлены")
+                }
+            }
+        } catch (e: Exception) {
+            toast("Ошибка резервной копии: ${e.message ?: "неизвестная ошибка"}")
+        }
+    }
+
+    private fun writeBackup(output: java.io.OutputStream) {
+        val prefs = getSharedPreferences("mw", MODE_PRIVATE).all
+        val json = JSONObject()
+        for ((key, value) in prefs) {
+            val item = JSONObject()
+            when (value) {
+                is Boolean -> { item.put("type", "boolean"); item.put("value", value) }
+                is Int -> { item.put("type", "int"); item.put("value", value) }
+                is Long -> { item.put("type", "long"); item.put("value", value) }
+                is Float -> { item.put("type", "float"); item.put("value", value.toDouble()) }
+                is String -> { item.put("type", "string"); item.put("value", value) }
+                is Set<*> -> {
+                    item.put("type", "strings")
+                    val values = org.json.JSONArray()
+                    value.filterIsInstance<String>().forEach { values.put(it) }
+                    item.put("value", values)
+                }
+                else -> continue
+            }
+            json.put(key, item)
+        }
+
+        ZipOutputStream(BufferedOutputStream(output)).use { zip ->
+            zip.putNextEntry(ZipEntry("preferences.json"))
+            zip.write(json.toString().toByteArray(Charsets.UTF_8))
+            zip.closeEntry()
+            for (folder in listOf("photos", "bg")) {
+                val dir = File(filesDir, folder)
+                dir.listFiles()?.filter { it.isFile }?.forEach { file ->
+                    zip.putNextEntry(ZipEntry("$folder/${file.name}"))
+                    file.inputStream().use { it.copyTo(zip) }
+                    zip.closeEntry()
+                }
+            }
+        }
+    }
+
+    private fun readBackup(input: java.io.InputStream) {
+        val jsonBytes = java.io.ByteArrayOutputStream()
+        var prefsJson: JSONObject? = null
+        ZipInputStream(BufferedInputStream(input)).use { zip ->
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                if (entry.isDirectory) continue
+                when {
+                    entry.name == "preferences.json" -> {
+                        jsonBytes.reset()
+                        zip.copyTo(jsonBytes)
+                        prefsJson = JSONObject(jsonBytes.toString("UTF-8"))
+                    }
+                    entry.name.startsWith("photos/") || entry.name.startsWith("bg/") -> {
+                        val parts = entry.name.split("/")
+                        if (parts.size == 2 && parts[1].isNotBlank() && parts[1] != "." && parts[1] != "..") {
+                            val folder = parts[0]
+                            val dir = File(filesDir, folder).apply { mkdirs() }
+                            val target = File(dir, parts[1])
+                            target.outputStream().use { zip.copyTo(it) }
+                        }
+                    }
+                }
+                zip.closeEntry()
+            }
+        }
+        val saved = prefsJson ?: throw IllegalArgumentException("В архиве нет файла настроек")
+        val editor = getSharedPreferences("mw", MODE_PRIVATE).edit().clear()
+        val keys = saved.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            val item = saved.getJSONObject(key)
+            when (item.getString("type")) {
+                "boolean" -> editor.putBoolean(key, item.getBoolean("value"))
+                "int" -> editor.putInt(key, item.getInt("value"))
+                "long" -> editor.putLong(key, item.getLong("value"))
+                "float" -> editor.putFloat(key, item.getDouble("value").toFloat())
+                "string" -> editor.putString(key, item.getString("value"))
+                "strings" -> {
+                    val arr = item.getJSONArray("value")
+                    val set = (0 until arr.length()).map { arr.getString(it) }.toSet()
+                    editor.putStringSet(key, set)
+                }
+            }
+        }
+        if (!editor.commit()) throw IllegalStateException("Не удалось сохранить настройки")
+    }
+
+    // ---------- Геолокация и погода ----------
+
+    private fun requestLocation() {
+        if (checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+            try {
+                requestPermissions(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION), 2)
+            } catch (_: Exception) {
+                say("Не удалось запросить разрешение. Проверь настройки приложения")
+            }
+        } else {
+            getLocation()
+        }
+    }
+
+    override fun onRequestPermissionsResult(code: Int, perms: Array<out String>, res: IntArray) {
+        super.onRequestPermissionsResult(code, perms, res)
+        if (code == 2 && res.isNotEmpty() && res[0] == PackageManager.PERMISSION_GRANTED) getLocation()
+        else say("Без разрешения на геолокацию город не определить")
+    }
+
+    private fun getLocation() {
+        say("Определяю местоположение…")
+        // LocationManager calls can stall on some devices; do the provider lookup off the UI thread.
+        Thread {
+            try {
+                val lm = getSystemService(LOCATION_SERVICE) as LocationManager
+                val enabled = lm.getProviders(true)
+                val providers = listOf(
+                    LocationManager.NETWORK_PROVIDER,
+                    LocationManager.GPS_PROVIDER,
+                    LocationManager.PASSIVE_PROVIDER
+                ).filter { enabled.contains(it) }
+
+                var best: Location? = null
+                for (provider in providers) {
+                    try {
+                        val location = lm.getLastKnownLocation(provider)
+                        if (location != null && (best == null || location.time > best!!.time)) {
+                            best = location
+                        }
+                    } catch (_: SecurityException) {
+                    } catch (_: Exception) {
+                    }
+                }
+
+                val known = best
+                if (known != null) {
+                    runOnUiThread { onLocation(known) }
+                    return@Thread
+                }
+
+                val provider = providers.firstOrNull { it != LocationManager.PASSIVE_PROVIDER }
+                runOnUiThread {
+                    if (provider == null) {
+                        say("Включи геолокацию в настройках телефона и попробуй снова")
+                        return@runOnUiThread
+                    }
+                    try {
+                        lm.requestSingleUpdate(provider, object : LocationListener {
+                            override fun onLocationChanged(l: Location) = onLocation(l)
+                            override fun onStatusChanged(p: String?, s: Int, e: Bundle?) {}
+                            override fun onProviderEnabled(p: String) {}
+                            override fun onProviderDisabled(p: String) {}
+                        }, Looper.getMainLooper())
+                    } catch (_: SecurityException) {
+                        say("Нет разрешения на геолокацию")
+                    } catch (_: Exception) {
+                        say("Не удалось получить местоположение. Проверь настройки геолокации")
+                    }
+                }
+            } catch (_: Exception) {
+                say("Не удалось получить местоположение. Проверь настройки геолокации")
+            }
+        }.start()
+    }
+
+    private fun onLocation(l: Location) {
+        Store.saveLoc(this, l.latitude, l.longitude)
+        say("Обновляю погоду…")
+        Thread {
+            try {
+                WidgetUpdater.fetchWeather(this)
+            } catch (e: Exception) {
+                say("Погода не загрузилась: ${e.message}")
+                return@Thread
+            }
+            WidgetUpdater.render(this)
+            runOnUiThread { refreshStatus() }
+        }.start()
+    }
+
+    // ---------- Обновление приложения ----------
+
+    private val RELEASE_PREFIX = "https://github.com/petyaclaude-wq/MyWidgets/releases/download/"
+
+    /** Отпечатки сертификатов подписи пакета (SHA-256). */
+    private fun signerHashes(pi: android.content.pm.PackageInfo?): Set<String> {
+        if (pi == null) return emptySet()
+        val sigs: Array<android.content.pm.Signature>? =
+            if (android.os.Build.VERSION.SDK_INT >= 28) pi.signingInfo?.apkContentsSigners else pi.signatures
+        if (sigs == null) return emptySet()
+        return sigs.map { sg ->
+            java.security.MessageDigest.getInstance("SHA-256").digest(sg.toByteArray())
+                .joinToString("") { "%02x".format(it) }
+        }.toSet()
+    }
+
+    private fun sigFlag(): Int =
+        if (android.os.Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES
+        else PackageManager.GET_SIGNATURES
+
+    private fun checkUpdate() {
+        say("Проверяю обновление…")
+        Thread {
+            try {
+                val j = JSONObject(
+                    Net.get("https://api.github.com/repos/petyaclaude-wq/MyWidgets/releases/latest")
+                )
+                val tag = Regex("^(?:build-|v\\d+\\.\\d+\\.\\d+-build-)(\\d{1,6})$").matchEntire(j.getString("tag_name"))
+                    ?: throw IllegalStateException("неожиданное имя версии")
+                val remote = tag.groupValues[1].toInt()
+                val cur = packageManager.getPackageInfo(packageName, 0).versionCode
+                if (remote <= cur) {
+                    say("Стоит последняя версия (сборка $cur)")
+                    return@Thread
+                }
+                val assets = j.getJSONArray("assets")
+                var url: String? = null
+                for (i in 0 until assets.length()) {
+                    val a = assets.getJSONObject(i)
+                    if (a.getString("name") == "MyWidgets.apk") url = a.getString("browser_download_url")
+                }
+                if (url == null || !url.startsWith(RELEASE_PREFIX)) {
+                    throw IllegalStateException("в релизе нет нужного файла")
+                }
+                say("Качаю сборку $remote…")
+                val dir = File(cacheDir, "updates").apply { mkdirs() }
+                val f = File(dir, "update.apk")
+                Net.download(url, f)
+
+                // проверяем скачанный файл до установки: тот же пакет, новее, подписан нашим ключом
+                val flags = sigFlag()
+                val archive = packageManager.getPackageArchiveInfo(f.path, flags)
+                val installed = packageManager.getPackageInfo(packageName, flags)
+                val ok = archive != null &&
+                    archive.packageName == packageName &&
+                    archive.versionCode > cur &&
+                    signerHashes(archive).isNotEmpty() &&
+                    signerHashes(archive) == signerHashes(installed)
+                if (!ok) {
+                    f.delete()
+                    say("Файл обновления не прошёл проверку подписи. Установка отменена.")
+                    return@Thread
+                }
+                runOnUiThread { install(f) }
+            } catch (e: Exception) {
+                say("Не получилось: ${e.message}")
+            }
+        }.start()
+    }
+
+    private fun install(f: File) {
+        if (!packageManager.canRequestPackageInstalls()) {
+            say("Разреши установку из этого приложения и нажми «Обновить приложение» ещё раз")
+            startActivity(
+                Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))
+            )
+            return
+        }
+        val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", f)
+        startActivity(
+            Intent(Intent.ACTION_VIEW)
+                .setDataAndType(uri, "application/vnd.android.package-archive")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        )
+    }
+}
