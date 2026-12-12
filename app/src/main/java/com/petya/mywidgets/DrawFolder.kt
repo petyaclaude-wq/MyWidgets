@@ -16,7 +16,7 @@ object DrawFolder {
     private fun grid(l: Float, t: Float, r: Float, b: Float, cols: Int, rows: Int, fill: Float): List<RectF> {
         val cw = (r - l) / cols
         val ch = (b - t) / rows
-        val s = min(cw, ch) * fill
+        val s = min(cw, ch) * (fill * 1.10f).coerceAtMost(0.92f)
         val out = ArrayList<RectF>()
         for (i in 0 until rows) for (j in 0 until cols) out.add(cell(l + cw * (j + 0.5f), t + ch * (i + 0.5f), s))
         return out
@@ -32,20 +32,23 @@ object DrawFolder {
             // Авторская компоновка по наброску: две крупные иконки слева,
             // восемь компактных справа. Все десять позиций имеют отдельные hit-area.
             10 -> {
-                val big = min(h * 0.34f, w * 0.19f)
-                val small = min(h * 0.235f, w * 0.135f)
-                val left = w * 0.17f
-                val rightStart = w * 0.39f
-                val rightEnd = w * 0.88f
-                val xs = (0..2).map { rightStart + (rightEnd-rightStart) * it / 2f }
-                val ys = listOf(h*0.25f, h*0.50f, h*0.75f)
-                // The last row contains two icons; center the pair instead of leaving
-                // an apparently broken empty slot at the right edge.
-                val bottomXs = listOf(w * 0.52f, w * 0.76f)
-                listOf(cell(left, h*0.28f, big), cell(left, h*0.72f, big)) +
-                    listOf(cell(xs[0],ys[0],small),cell(xs[1],ys[0],small),cell(xs[2],ys[0],small),
-                        cell(xs[0],ys[1],small),cell(xs[1],ys[1],small),cell(xs[2],ys[1],small),
-                        cell(bottomXs[0],ys[2],small),cell(bottomXs[1],ys[2],small))
+                if (h > w * 1.12f) {
+                    // Portrait 2×4 folder profile: eight comfortable, evenly spaced app targets.
+                    grid(w * 0.08f, h * 0.045f, w * 0.92f, h * 0.955f, 2, 4, 0.86f)
+                } else {
+                    val big = min(h * 0.36f, w * 0.21f)
+                    val small = min(h * 0.25f, w * 0.15f)
+                    val left = w * 0.17f
+                    val rightStart = w * 0.39f
+                    val rightEnd = w * 0.88f
+                    val xs = (0..2).map { rightStart + (rightEnd-rightStart) * it / 2f }
+                    val ys = listOf(h*0.25f, h*0.50f, h*0.75f)
+                    val bottomXs = listOf(w * 0.52f, w * 0.76f)
+                    listOf(cell(left, h*0.28f, big), cell(left, h*0.72f, big)) +
+                        listOf(cell(xs[0],ys[0],small),cell(xs[1],ys[0],small),cell(xs[2],ys[0],small),
+                            cell(xs[0],ys[1],small),cell(xs[1],ys[1],small),cell(xs[2],ys[1],small),
+                            cell(bottomXs[0],ys[2],small),cell(bottomXs[1],ys[2],small))
+                }
             }
             11 -> grid(pad, pad, w-pad, h-pad, 5, 2, 0.66f)
             12 -> grid(pad, h*0.16f, w-pad, h*0.84f, 4, 2, 0.72f)

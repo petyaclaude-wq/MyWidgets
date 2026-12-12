@@ -17,8 +17,8 @@ object DrawAnalog {
     ) {
         val hd = ((cal.get(Calendar.HOUR) % 12) + cal.get(Calendar.MINUTE) / 60f) * 30f
         val md = cal.get(Calendar.MINUTE) * 6f
-        val h1 = pol(cx, cy, r * 0.5f, hd)
-        val m1 = pol(cx, cy, r * 0.78f, md)
+        val h1 = pol(cx, cy, r * 0.43f, hd)
+        val m1 = pol(cx, cy, r * 0.68f, md)
         c.drawLine(cx, cy, h1.x, h1.y, strokeP(hc, hw))
         c.drawLine(cx, cy, m1.x, m1.y, strokeP(mc, mw))
         c.drawCircle(cx, cy, hw * 0.8f, fillP(dot))

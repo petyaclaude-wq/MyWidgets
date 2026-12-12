@@ -108,6 +108,82 @@ object Store {
         return listOf(city, desc).filter { it.isNotBlank() }.joinToString(" · ")
     }
 
+
+    /**
+     * Если резервная копия была восстановлена до повторного добавления виджета,
+     * переносит первый ожидающий набор настроек на новый Android AppWidget ID.
+     */
+    fun adoptRestoredWidget(c: Context, id: Int, group: String) {
+        val prefs = p(c)
+        // Если есть отложенная копия, она имеет приоритет над временным выбором
+        // макета, который библиотека сохраняет до создания Android-виджета.
+        val pendingKey = "__restore_pending_$group"
+        val pendingIds = prefs.getString(pendingKey, "").orEmpty()
+            .split(',').mapNotNull { it.trim().toIntOrNull() }.filter { it >= 0 }
+        if (id in pendingIds) {
+            val remaining = pendingIds.filterNot { it == id }
+            val editor = prefs.edit()
+            if (remaining.isEmpty()) editor.remove(pendingKey)
+            else editor.putString(pendingKey, remaining.joinToString(","))
+            if (group.startsWith("library_")) editor.remove("lt_pending").remove("lv_pending")
+            editor.commit()
+            return
+        }
+        val oldId = pendingIds.firstOrNull() ?: return
+        val all = prefs.all
+        val editor = prefs.edit()
+
+        fun targetKey(key: String): String? {
+            val prefixes = listOf(
+                "lt_", "lv_", "note_", "todo_", "done_", "tally_", "dd_", "dt_", "ds_",
+                "color_", "apps_"
+            )
+            val prefix = prefixes.firstOrNull { key.startsWith(it) }
+            if (prefix != null) {
+                val suffix = key.substring(prefix.length)
+                if (suffix == oldId.toString()) return "$prefix$id"
+                return null
+            }
+            if (key.startsWith("elem_")) {
+                val split = key.lastIndexOf('_')
+                if (key.substring(split + 1).toIntOrNull() == oldId) {
+                    return key.substring(0, split + 1) + id
+                }
+            }
+            return null
+        }
+
+        for ((key, value) in all) {
+            val newKey = targetKey(key) ?: continue
+            when (value) {
+                is Boolean -> editor.putBoolean(newKey, value)
+                is Int -> editor.putInt(newKey, value)
+                is Long -> editor.putLong(newKey, value)
+                is Float -> editor.putFloat(newKey, value)
+                is String -> editor.putString(newKey, value)
+                is Set<*> -> editor.putStringSet(newKey, value.filterIsInstance<String>().toSet())
+            }
+            editor.remove(key)
+        }
+
+        val remaining = pendingIds.drop(1)
+        if (remaining.isEmpty()) editor.remove(pendingKey)
+        else editor.putString(pendingKey, remaining.joinToString(","))
+        if (group.startsWith("library_")) editor.remove("lt_pending").remove("lv_pending")
+
+        val oldBackground = bgFile(c, oldId)
+        if (oldBackground.isFile) {
+            val newBackground = bgFile(c, id)
+            if (newBackground.exists()) newBackground.delete()
+            val moved = oldBackground.renameTo(newBackground)
+            if (!moved) {
+                oldBackground.copyTo(newBackground, overwrite = true)
+                oldBackground.delete()
+            }
+        }
+        editor.commit()
+    }
+
     fun clearWidget(c: Context, id: Int) {
         p(c).edit().remove("lt_$id").remove("lv_$id").apply()
         p(c).edit().remove("note_$id").remove("todo_$id").remove("done_$id")

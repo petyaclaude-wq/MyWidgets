@@ -21,12 +21,14 @@ object Library {
 
     // T_APPS оставлен только для совместимости со старыми сохранёнными виджетами.
     // В новой библиотеке запуск приложений является режимом папки, а не отдельной категорией.
+    // В каталоге вместо отдельного типа «Подключение» показывается один полноценный
+    // интернет-виджет. T_CONNECTIVITY оставлен только для уже созданных старых экземпляров.
     val types = listOf(
         "Батарея", "Часы", "Аналоговые", "Погода", "Календарь", "Фото", "Заметка", "Счётчик дней", "Папки",
-        "Хранилище", "Оперативная память", "Подключение", "Фокус дня", "Музыкальный плеер", "Интернет"
+        "Хранилище", "Оперативная память", "Интернет", "Фокус дня", "Музыкальный плеер"
     )
     val typeIds = listOf(T_BATTERY, T_CLOCK, T_ANALOG, T_WEATHER, T_CALENDAR, T_PHOTO, T_NOTE, T_DAYS,
-        T_FOLDER, T_STORAGE, T_MEMORY, T_CONNECTIVITY, T_FOCUS, T_MUSIC, T_INTERNET)
+        T_FOLDER, T_STORAGE, T_MEMORY, T_INTERNET, T_FOCUS, T_MUSIC)
     const val VARIANTS = 20
 
     private fun t(bg: Long, fg: Long, ac: Long) = Theme(bg.toInt(), fg.toInt(), ac.toInt())
@@ -124,7 +126,7 @@ object Library {
             t(0xFF18181B,0xFFF4F4F5,0xFFFB7185),t(0xFFF0FDFA,0xFF134E4A,0xFF14B8A6),
             t(0xFF172554,0xFFDBEAFE,0xFF3B82F6),t(0xFFFFF1F2,0xFF881337,0xFFFB7185)
         ),
-        // Подключение
+        // Старая категория «Подключение» для уже сохранённых виджетов
         listOf(
             t(0xFF082F49,0xFFE0F2FE,0xFF38BDF8),t(0xFFF0FDFA,0xFF134E4A,0xFF0D9488),
             t(0xFF111827,0xFFF9FAFB,0xFF34D399),t(0xFFFFF7ED,0xFF7C2D12,0xFFF97316),
@@ -192,8 +194,10 @@ object Library {
     fun preferredProfile(type: Int, variant: Int): String {
         val v = variant.coerceIn(0, VARIANTS - 1)
         return when (type) {
-            // Папка из библиотеки всегда использует горизонтальный профиль 3×2.
-            T_FOLDER, T_APPS -> "wide"
+            // Новый тип «Папки» создаётся вертикальным размером 2×4; старые T_APPS
+            // сохраняют прежний горизонтальный профиль для совместимости.
+            T_FOLDER -> "folder24"
+            T_APPS -> "wide"
             T_WEATHER -> if (v in listOf(2, 3, 5, 6, 10, 12, 13, 16, 18)) "wide" else "square"
             T_PHOTO -> if (v in listOf(0, 1, 2, 4, 5, 6, 10, 12, 14, 16, 19)) "wide" else "square"
             T_CALENDAR -> when (v) { in listOf(2, 3, 7, 10, 11, 14, 18, 19) -> "wide"; in listOf(5, 6, 12, 16) -> "tall"; else -> "square" }

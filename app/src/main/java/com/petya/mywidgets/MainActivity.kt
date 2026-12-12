@@ -47,6 +47,7 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.core.content.FileProvider
 import org.json.JSONObject
+import org.json.JSONArray
 import java.io.File
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
@@ -587,7 +588,10 @@ class MainActivity : Activity() {
                 Library.T_DAYS -> acts.add("Настроить" to { dayDialog(id) })
                 Library.T_FOLDER, Library.T_APPS -> acts.add("Приложения" to { appsDialog(id) })
             }
-            val typeName = Library.types.getOrNull(Library.typeIds.indexOf(type)) ?: "Виджет"
+            val typeName = when (type) {
+                Library.T_CONNECTIVITY -> "Интернет"
+                else -> Library.types.getOrNull(Library.typeIds.indexOf(type)) ?: "Виджет"
+            }
             listBox.addView(row("$typeName #$id", acts), lp(MATCH, WRAP, 10))
         }
     }
@@ -681,7 +685,11 @@ class MainActivity : Activity() {
 
     private fun styleChips() {
         for ((i, b) in chipBtns.withIndex()) {
-            if (Library.typeIds.getOrNull(i) == libType) styleBtn(b, TONE, TONE2, 19) else styleBtn(b, 0x00000000, TONE2, 19)
+            val selected = Library.typeIds.getOrNull(i) == libType
+            b.text = (if (selected) "✓ " else "") + Library.types[i]
+            b.isSelected = selected
+            b.typeface = Typeface.create("sans-serif", if (selected) Typeface.BOLD else Typeface.NORMAL)
+            styleBtn(b, if (selected) TONE else 0x00000000, if (selected) TONE2 else TONE2, 19)
         }
     }
 
@@ -709,6 +717,7 @@ class MainActivity : Activity() {
                 val previewHeight = when (profile) {
                     "wide" -> (tw * 0.62f).toInt()
                     "tall" -> (tw * 1.34f).toInt()
+                    "folder24" -> (tw * 2.16f).toInt()
                     else -> tw
                 }
                 val iv = ImageView(this).apply {
@@ -716,8 +725,8 @@ class MainActivity : Activity() {
                     setOnClickListener { onPreset(libType, idx) }
                 }
                 try {
-                    val previewW = when (profile) { "wide" -> 180; "tall" -> 110; else -> 150 }
-                    val previewH = when (profile) { "wide" -> 110; "tall" -> 180; else -> 150 }
+                    val previewW = when (profile) { "wide" -> 180; "tall", "folder24" -> 110; else -> 150 }
+                    val previewH = when (profile) { "wide" -> 110; "tall" -> 180; "folder24" -> 240; else -> 150 }
                     iv.setImageBitmap(LibRender.render(this, 0, libType, idx, previewW, previewH))
                 } catch (_: Exception) {
                 }
@@ -745,6 +754,7 @@ class MainActivity : Activity() {
         val provider = when (Library.preferredProfile(type, variant)) {
             "wide" -> LibraryWidgetWide::class.java
             "tall" -> LibraryWidgetTall::class.java
+            "folder24" -> LibraryWidgetFolder24::class.java
             "large" -> LibraryWidgetLarge::class.java
             else -> LibraryWidget::class.java
         }
@@ -752,6 +762,7 @@ class MainActivity : Activity() {
             LibraryWidgetWide::class.java -> "3×2"
             LibraryWidgetLarge::class.java -> "4×4"
             LibraryWidgetTall::class.java -> "2×3"
+            LibraryWidgetFolder24::class.java -> "2×4"
             else -> "2×2"
         }
         val mgr = AppWidgetManager.getInstance(this)
@@ -1300,10 +1311,15 @@ class MainActivity : Activity() {
         val sel = Store.apps(this, id).toMutableList()
         val preset = Store.preset(this, id)
         // Количество мест и отметка крупных значков берутся из реальной схемы.
-        val slotRects = when (preset?.type) {
-            Library.T_FOLDER -> DrawFolder.layout(preset.variant, 180f, 120f)
-            Library.T_APPS -> DrawExtra.appRects(180f, 120f) // совместимость со старыми виджетами
-            else -> DrawFolder.layout(10, 180f, 120f) // отдельный старый виджет папки
+        val providerName = AppWidgetManager.getInstance(this).getAppWidgetInfo(id)?.provider?.className.orEmpty()
+        val isPortraitFolder = providerName == LibraryWidgetFolder24::class.java.name
+        val folderW = if (isPortraitFolder) 110f else 180f
+        val folderH = if (isPortraitFolder) 240f else 120f
+        val slotRects = when {
+            preset?.type == Library.T_FOLDER -> DrawFolder.layout(preset.variant, folderW, folderH)
+            preset?.type == Library.T_APPS -> DrawExtra.appRects(180f, 120f) // старые экземпляры
+            providerName == FolderWidget::class.java.name -> DrawFolder.layout(10, 110f, 240f)
+            else -> DrawFolder.layout(10, 180f, 120f)
         }
         val maxApps = slotRects.size.coerceAtLeast(1)
         val smallestSlot = slotRects.minOfOrNull { it.width() } ?: 0f
@@ -1457,17 +1473,40 @@ class MainActivity : Activity() {
                     toast("Резервная копия создана")
                 }
                 REQUEST_BACKUP_IMPORT -> {
-                    contentResolver.openInputStream(uri)?.use { input -> readBackup(input) }
+                    val restored = contentResolver.openInputStream(uri)?.use { input -> readBackup(input) }
                         ?: throw IllegalStateException("Не удалось открыть резервную копию")
+                    // Обновляем все экземпляры виджетов и перезапускаем экран, чтобы
+                    // в памяти не оставались настройки, загруженные до импорта.
                     WidgetUpdater.render(this)
-                    rebuildList()
-                    refreshStatus()
-                    toast("Данные восстановлены")
+                    val waiting = if (restored.pendingWidgets > 0) {
+                        "; для ${restored.pendingWidgets} виджетов настройки применятся при добавлении на экран"
+                    } else ""
+                    toast("Восстановлено: ${restored.settings} настроек, ${restored.assets} файлов$waiting")
+                    recreate()
                 }
             }
         } catch (e: Exception) {
             toast("Ошибка резервной копии: ${e.message ?: "неизвестная ошибка"}")
         }
+    }
+
+    private data class BackupRestoreStats(
+        val settings: Int, val assets: Int, val pendingWidgets: Int
+    )
+
+    /** Группы нужны, чтобы настройки старого ID привязывались к новому ID того же типа виджета. */
+    private fun backupWidgetGroups(): LinkedHashMap<String, IntArray> {
+        val manager = AppWidgetManager.getInstance(this)
+        fun ids(cls: Class<*>): IntArray = manager.getAppWidgetIds(ComponentName(this, cls)).sortedArray()
+        return linkedMapOf(
+            "photo" to ids(MyWidget::class.java),
+            "standalone_folder" to ids(FolderWidget::class.java),
+            "library_square" to ids(LibraryWidget::class.java),
+            "library_wide" to ids(LibraryWidgetWide::class.java),
+            "library_large" to ids(LibraryWidgetLarge::class.java),
+            "library_tall" to ids(LibraryWidgetTall::class.java),
+            "library_folder24" to ids(LibraryWidgetFolder24::class.java)
+        )
     }
 
     private fun writeBackup(output: java.io.OutputStream) {
@@ -1483,7 +1522,7 @@ class MainActivity : Activity() {
                 is String -> { item.put("type", "string"); item.put("value", value) }
                 is Set<*> -> {
                     item.put("type", "strings")
-                    val values = org.json.JSONArray()
+                    val values = JSONArray()
                     value.filterIsInstance<String>().forEach { values.put(it) }
                     item.put("value", values)
                 }
@@ -1492,13 +1531,30 @@ class MainActivity : Activity() {
             json.put(key, item)
         }
 
+        val manifest = JSONObject().apply {
+            put("formatVersion", 2)
+            val widgets = JSONObject()
+            backupWidgetGroups().forEach { (group, ids) ->
+                val array = JSONArray()
+                val pending = getSharedPreferences("mw", MODE_PRIVATE)
+                    .getString("__restore_pending_$group", "").orEmpty()
+                    .split(',').mapNotNull { it.trim().toIntOrNull() }
+                (ids.toList() + pending).distinct().forEach { array.put(it) }
+                widgets.put(group, array)
+            }
+            put("widgets", widgets)
+        }
+
         ZipOutputStream(BufferedOutputStream(output)).use { zip ->
+            zip.putNextEntry(ZipEntry("backup_manifest.json"))
+            zip.write(manifest.toString().toByteArray(Charsets.UTF_8))
+            zip.closeEntry()
             zip.putNextEntry(ZipEntry("preferences.json"))
             zip.write(json.toString().toByteArray(Charsets.UTF_8))
             zip.closeEntry()
             for (folder in listOf("photos", "bg")) {
                 val dir = File(filesDir, folder)
-                dir.listFiles()?.filter { it.isFile }?.forEach { file ->
+                dir.listFiles()?.filter { it.isFile }?.sortedBy { it.name }?.forEach { file ->
                     zip.putNextEntry(ZipEntry("$folder/${file.name}"))
                     file.inputStream().use { it.copyTo(zip) }
                     zip.closeEntry()
@@ -1507,39 +1563,201 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun readBackup(input: java.io.InputStream) {
-        val jsonBytes = java.io.ByteArrayOutputStream()
-        var prefsJson: JSONObject? = null
+    private data class BackupIdPlan(
+        val mapping: Map<Int, Int>,
+        val pending: Map<String, List<Int>>
+    )
+
+    /** Извлекает группы старых ID из нового и прежнего формата резервной копии. */
+    private fun savedBackupWidgetGroups(
+        manifest: JSONObject?, saved: JSONObject, entries: Map<String, ByteArray>
+    ): LinkedHashMap<String, List<Int>> {
+        val groups = linkedMapOf<String, MutableList<Int>>()
+        val savedGroups = manifest?.optJSONObject("widgets")
+        if (savedGroups != null) {
+            for (group in listOf(
+                "photo", "standalone_folder", "library_square", "library_wide",
+                "library_large", "library_tall", "library_folder24"
+            )) {
+                val array = savedGroups.optJSONArray(group) ?: continue
+                val ids = groups.getOrPut(group) { mutableListOf() }
+                for (i in 0 until array.length()) {
+                    val id = array.optInt(i, -1)
+                    if (id >= 0 && id !in ids) ids.add(id)
+                }
+            }
+        } else {
+            // Старые архивы не содержали манифеста. Восстанавливаем группы
+            // по сохранённым ключам и типу выбранного библиотечного виджета.
+            val libraryIds = linkedSetOf<Int>()
+            val standaloneFolderIds = linkedSetOf<Int>()
+            val photoIds = linkedSetOf<Int>()
+            val keys = saved.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                when {
+                    key.startsWith("lt_") -> key.removePrefix("lt_").toIntOrNull()?.let { libraryIds.add(it) }
+                    key.startsWith("apps_") -> key.removePrefix("apps_").toIntOrNull()?.let { standaloneFolderIds.add(it) }
+                    key.startsWith("color_") -> key.removePrefix("color_").toIntOrNull()?.let { photoIds.add(it) }
+                    key.startsWith("__restore_pending_") -> {
+                        val group = key.removePrefix("__restore_pending_")
+                        val value = saved.optJSONObject(key)?.optString("value").orEmpty()
+                        val ids = value.split(',').mapNotNull { it.trim().toIntOrNull() }
+                        if (group.isNotBlank() && ids.isNotEmpty()) {
+                            groups.getOrPut(group) { mutableListOf() }.addAll(ids)
+                        }
+                    }
+                }
+            }
+            standaloneFolderIds.removeAll(libraryIds)
+            photoIds.removeAll(libraryIds)
+            photoIds.removeAll(standaloneFolderIds)
+            for (path in entries.keys) {
+                if (!path.startsWith("bg/")) continue
+                val oldId = path.substringAfter('/').substringBeforeLast('.').toIntOrNull() ?: continue
+                if (oldId !in libraryIds && oldId !in standaloneFolderIds) photoIds.add(oldId)
+            }
+            if (photoIds.isNotEmpty()) groups.getOrPut("photo") { mutableListOf() }.addAll(photoIds)
+            if (standaloneFolderIds.isNotEmpty()) groups.getOrPut("standalone_folder") { mutableListOf() }.addAll(standaloneFolderIds)
+
+            val current = backupWidgetGroups()
+            for (oldId in libraryIds) {
+                val type = saved.optJSONObject("lt_$oldId")?.optInt("value", -1) ?: -1
+                val variant = saved.optJSONObject("lv_$oldId")?.optInt("value", 0) ?: 0
+                var group = when (Library.preferredProfile(type, variant)) {
+                    "wide" -> "library_wide"
+                    "tall" -> "library_tall"
+                    "large" -> "library_large"
+                    "folder24" -> "library_folder24"
+                    else -> "library_square"
+                }
+                // Совместимость с экземплярами папки, созданными до профиля 2×4.
+                if (group == "library_folder24" && current["library_folder24"]?.isEmpty() != false &&
+                    current["library_wide"]?.isEmpty() == false) group = "library_wide"
+                groups.getOrPut(group) { mutableListOf() }.add(oldId)
+            }
+        }
+        return groups.mapValuesTo(linkedMapOf<String, List<Int>>()) { (_, ids) -> ids.distinct().sorted() }
+    }
+
+    /** Сначала сохраняет прежние ID без изменений, затем сопоставляет новые;
+     * экземпляры, которых пока нет на рабочем столе, остаются в очереди. */
+    private fun buildBackupIdPlan(
+        manifest: JSONObject?, saved: JSONObject, entries: Map<String, ByteArray>
+    ): BackupIdPlan {
+        val currentGroups = backupWidgetGroups()
+        val oldGroups = savedBackupWidgetGroups(manifest, saved, entries)
+        val mapping = linkedMapOf<Int, Int>()
+        val pending = linkedMapOf<String, List<Int>>()
+        // Preserve IDs still used by a compatible provider. Legacy backups did not
+        // store provider names; their old folder presets can now be inferred as 2×4
+        // even though the live widget still belongs to another library-size provider.
+        // Do not match across unrelated providers (for example, a reused photo ID).
+        val allOldIds = oldGroups.values.flatten().distinct()
+        val legacyLibraryCurrentIds = if (manifest == null) {
+            currentGroups.filterKeys { it.startsWith("library_") }
+                .values.flatMap { it.toList() }.toSet()
+        } else emptySet()
+        for (oldId in allOldIds) {
+            val oldGroup = oldGroups.entries.firstOrNull { oldId in it.value }?.key ?: continue
+            val compatibleIds = currentGroups[oldGroup].orEmpty().toSet().toMutableSet()
+            if (manifest == null && oldGroup == "library_folder24") {
+                compatibleIds.addAll(legacyLibraryCurrentIds)
+            }
+            if (oldId in compatibleIds) mapping[oldId] = oldId
+        }
+        val claimedCurrent = mapping.values.toMutableSet()
+
+        // Then pair removed IDs with newly created widgets of the same provider type.
+        for ((group, oldIds) in oldGroups) {
+            val available = currentGroups[group].orEmpty().filterNot { it in claimedCurrent }.sorted()
+            val unmatchedOld = oldIds.filterNot { it in mapping }
+            for ((oldId, newId) in unmatchedOld.zip(available)) {
+                mapping[oldId] = newId
+                claimedCurrent.add(newId)
+            }
+            val waiting = oldIds.filterNot { it in mapping }
+            if (waiting.isNotEmpty()) pending[group] = waiting
+        }
+        return BackupIdPlan(mapping, pending)
+    }
+
+    private fun remapBackupPreferenceKey(key: String, idMap: Map<Int, Int>): String {
+        val simplePrefixes = listOf(
+            "lt_", "lv_", "note_", "todo_", "done_", "tally_", "dd_", "dt_", "ds_",
+            "color_", "apps_"
+        )
+        val prefix = simplePrefixes.firstOrNull { key.startsWith(it) }
+        if (prefix != null) {
+            val oldId = key.substring(prefix.length).toIntOrNull() ?: return key
+            return prefix + (idMap[oldId] ?: oldId)
+        }
+        if (key.startsWith("elem_")) {
+            val split = key.lastIndexOf('_')
+            val oldId = key.substring(split + 1).toIntOrNull() ?: return key
+            return key.substring(0, split + 1) + (idMap[oldId] ?: oldId)
+        }
+        return key
+    }
+
+    private fun readBackup(input: java.io.InputStream): BackupRestoreStats {
+        val entries = LinkedHashMap<String, ByteArray>()
+        var totalBytes = 0L
         ZipInputStream(BufferedInputStream(input)).use { zip ->
             while (true) {
                 val entry = zip.nextEntry ?: break
-                if (entry.isDirectory) continue
-                when {
-                    entry.name == "preferences.json" -> {
-                        jsonBytes.reset()
-                        zip.copyTo(jsonBytes)
-                        prefsJson = JSONObject(jsonBytes.toString("UTF-8"))
+                if (entry.isDirectory) {
+                    zip.closeEntry()
+                    continue
+                }
+                val out = java.io.ByteArrayOutputStream()
+                val buffer = ByteArray(8192)
+                while (true) {
+                    val count = zip.read(buffer)
+                    if (count < 0) break
+                    totalBytes += count
+                    if (totalBytes > 100L * 1024L * 1024L) {
+                        throw IllegalArgumentException("Архив слишком большой (лимит 100 МБ)")
                     }
-                    entry.name.startsWith("photos/") || entry.name.startsWith("bg/") -> {
-                        val parts = entry.name.split("/")
-                        if (parts.size == 2 && parts[1].isNotBlank() && parts[1] != "." && parts[1] != "..") {
-                            val folder = parts[0]
-                            val dir = File(filesDir, folder).apply { mkdirs() }
-                            val target = File(dir, parts[1])
-                            target.outputStream().use { zip.copyTo(it) }
-                        }
-                    }
+                    out.write(buffer, 0, count)
+                }
+                val bytes = out.toByteArray()
+                val name = entry.name
+                val isAllowedAsset = (name.startsWith("photos/") || name.startsWith("bg/")) &&
+                    name.count { it == '/' } == 1 && name.substringAfter('/').isNotBlank() &&
+                    name.substringAfter('/') != "." && name.substringAfter('/') != ".."
+                if (name == "preferences.json" || name == "backup_manifest.json" || isAllowedAsset) {
+                    entries[name] = bytes
                 }
                 zip.closeEntry()
             }
         }
-        val saved = prefsJson ?: throw IllegalArgumentException("В архиве нет файла настроек")
+
+        val prefsBytes = entries["preferences.json"]
+            ?: throw IllegalArgumentException("В архиве нет файла настроек")
+        val saved = try { JSONObject(String(prefsBytes, Charsets.UTF_8)) }
+            catch (_: Exception) { throw IllegalArgumentException("Файл настроек повреждён") }
+        val hasAssets = entries.keys.any { it.startsWith("photos/") || it.startsWith("bg/") }
+        if (saved.length() == 0 && !hasAssets) {
+            throw IllegalArgumentException("Резервная копия пустая: в ней нет настроек и файлов")
+        }
+        val manifest = entries["backup_manifest.json"]?.let {
+            try { JSONObject(String(it, Charsets.UTF_8)) } catch (_: Exception) { null }
+        }
+        val idPlan = buildBackupIdPlan(manifest, saved, entries)
+        val idMap = idPlan.mapping
+
+        // Сначала полностью проверяем и сохраняем настройки. Успешное сообщение
+        // показывается только после commit и реальной записи файлов.
         val editor = getSharedPreferences("mw", MODE_PRIVATE).edit().clear()
+        var settingsCount = 0
         val keys = saved.keys()
         while (keys.hasNext()) {
-            val key = keys.next()
-            val item = saved.getJSONObject(key)
-            when (item.getString("type")) {
+            val oldKey = keys.next()
+            val key = remapBackupPreferenceKey(oldKey, idMap)
+            val item = saved.optJSONObject(oldKey)
+                ?: throw IllegalArgumentException("Повреждена настройка: $oldKey")
+            when (item.optString("type")) {
                 "boolean" -> editor.putBoolean(key, item.getBoolean("value"))
                 "int" -> editor.putInt(key, item.getInt("value"))
                 "long" -> editor.putLong(key, item.getLong("value"))
@@ -1550,9 +1768,47 @@ class MainActivity : Activity() {
                     val set = (0 until arr.length()).map { arr.getString(it) }.toSet()
                     editor.putStringSet(key, set)
                 }
+                else -> throw IllegalArgumentException("Неизвестный тип настройки: $oldKey")
             }
+            settingsCount++
         }
-        if (!editor.commit()) throw IllegalStateException("Не удалось сохранить настройки")
+        for (group in listOf(
+            "photo", "standalone_folder", "library_square", "library_wide",
+            "library_large", "library_tall", "library_folder24"
+        )) {
+            val waiting = idPlan.pending[group].orEmpty()
+            val key = "__restore_pending_$group"
+            if (waiting.isEmpty()) editor.remove(key)
+            else editor.putString(key, waiting.joinToString(","))
+        }
+        if (!editor.commit()) throw IllegalStateException("Android не сохранил восстановленные настройки")
+
+        // Восстанавливаем папки целиком, иначе старые изображения, отсутствовавшие
+        // в копии, продолжали бы отображаться после импорта.
+        for (folder in listOf("photos", "bg")) {
+            val dir = File(filesDir, folder)
+            dir.listFiles()?.forEach { file -> if (file.isFile) file.delete() }
+            dir.mkdirs()
+        }
+
+        var assetCount = 0
+        for ((path, bytes) in entries) {
+            val parts = path.split('/')
+            if (parts.size != 2 || parts[0] !in listOf("photos", "bg")) continue
+            var fileName = parts[1]
+            if (fileName.contains('\\') || fileName == "." || fileName == "..") continue
+            if (parts[0] == "bg") {
+                val dot = fileName.lastIndexOf('.')
+                val base = if (dot > 0) fileName.substring(0, dot) else fileName
+                val ext = if (dot > 0) fileName.substring(dot) else ""
+                val oldId = base.toIntOrNull()
+                if (oldId != null) fileName = (idMap[oldId] ?: oldId).toString() + ext
+            }
+            val target = File(File(filesDir, parts[0]), fileName)
+            target.outputStream().use { it.write(bytes) }
+            assetCount++
+        }
+        return BackupRestoreStats(settingsCount, assetCount, idPlan.pending.values.sumOf { it.size })
     }
 
     // ---------- Геолокация и погода ----------

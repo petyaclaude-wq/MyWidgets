@@ -16,6 +16,7 @@ class MyWidget : AppWidgetProvider() {
     }
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
+        ids.forEach { Store.adoptRestoredWidget(context, it, "photo") }
         LibraryWidget.schedule(context)
         WidgetUpdater.render(context)
         val pending = goAsync()

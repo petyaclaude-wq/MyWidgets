@@ -13,7 +13,7 @@ android {
         targetSdk = 34
         val vc = (project.findProperty("versionCode") as String?)?.toInt() ?: 1
         versionCode = vc
-        versionName = "2.5.0"
+        versionName = "2.6.0"
     }
 
     signingConfigs {

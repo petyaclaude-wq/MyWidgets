@@ -28,8 +28,8 @@ class QrScanActivity : Activity() {
             .setDesiredBarcodeFormats(IntentIntegrator.QR_CODE)
             .setPrompt("Наведите камеру на QR-код")
             .setBeepEnabled(false)
-            .setOrientationLocked(false)
-            .setCaptureActivity(CaptureActivity::class.java)
+            .setOrientationLocked(true)
+            .setCaptureActivity(QrCaptureActivity::class.java)
             .initiateScan()
     }
 
@@ -66,3 +66,6 @@ class QrScanActivity : Activity() {
         builder.setOnCancelListener { finish() }.show()
     }
 }
+
+/** CaptureActivity is explicitly portrait so the camera UI cannot rotate sideways. */
+class QrCaptureActivity : CaptureActivity()

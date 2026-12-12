@@ -9,9 +9,13 @@ import android.content.Intent
 import android.os.Bundle
 
 open class LibraryWidget : AppWidgetProvider() {
+    protected open val restoreGroup: String = "library_square"
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
-        for (id in ids) Store.adoptPending(context, id)
+        for (id in ids) {
+            Store.adoptRestoredWidget(context, id, restoreGroup)
+            Store.adoptPending(context, id)
+        }
         WidgetUpdater.renderLibrary(context)
         schedule(context)
         val pending = goAsync()
@@ -65,6 +69,7 @@ open class LibraryWidget : AppWidgetProvider() {
             ids.addAll(manager.getAppWidgetIds(android.content.ComponentName(ctx, LibraryWidgetWide::class.java)).toList())
             ids.addAll(manager.getAppWidgetIds(android.content.ComponentName(ctx, LibraryWidgetLarge::class.java)).toList())
             ids.addAll(manager.getAppWidgetIds(android.content.ComponentName(ctx, LibraryWidgetTall::class.java)).toList())
+            ids.addAll(manager.getAppWidgetIds(android.content.ComponentName(ctx, LibraryWidgetFolder24::class.java)).toList())
             return ids.toIntArray()
         }
 
@@ -81,6 +86,7 @@ open class LibraryWidget : AppWidgetProvider() {
 }
 
 /** Provider variants expose different initial launcher grid sizes. */
-class LibraryWidgetWide : LibraryWidget()
-class LibraryWidgetLarge : LibraryWidget()
-class LibraryWidgetTall : LibraryWidget()
+class LibraryWidgetWide : LibraryWidget() { override val restoreGroup = "library_wide" }
+class LibraryWidgetLarge : LibraryWidget() { override val restoreGroup = "library_large" }
+class LibraryWidgetTall : LibraryWidget() { override val restoreGroup = "library_tall" }
+class LibraryWidgetFolder24 : LibraryWidget() { override val restoreGroup = "library_folder24" }

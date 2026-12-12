@@ -61,9 +61,52 @@ fun textP(color: Int, size: Float, weight: Int = 0, align: Paint.Align = Paint.A
         }
     }
 
-/** Текст, вертикально центрированный по y. */
-fun Canvas.txt(s: String, x: Float, y: Float, p: Paint) {
-    drawText(s, x, y - (p.ascent() + p.descent()) / 2f, p)
+/** Текст, вертикально центрированный по y; длинные подписи автоматически вписываются в макет. */
+fun Canvas.txt(s: String, x: Float, y: Float, p: Paint, requestedMaxWidth: Float? = null) {
+    if (s.isEmpty()) return
+    val paint = Paint(p)
+    val cw = width.toFloat().coerceAtLeast(1f)
+    val ch = height.toFloat().coerceAtLeast(1f)
+    val margin = cw * 0.035f
+    val hardMaxWidth = (cw - margin * 2f).coerceAtLeast(1f)
+    val automaticMaxWidth = when (paint.textAlign) {
+        Paint.Align.LEFT -> cw - x - margin
+        Paint.Align.RIGHT -> x - margin
+        else -> {
+            // Для центрированного текста учитываем реальное свободное место с обеих сторон.
+            // Это не даёт длинной подписи, поставленной у края, уйти за границу виджета.
+            2f * minOf(x - margin, cw - x - margin)
+        }
+    }
+    val maxWidth = (requestedMaxWidth ?: automaticMaxWidth)
+        .coerceIn(minOf(cw * 0.08f, hardMaxWidth), hardMaxWidth)
+    var text = s
+    val originalSize = paint.textSize
+    var measured = paint.measureText(text)
+    if (measured > maxWidth && measured > 0f) {
+        paint.textSize = (originalSize * (maxWidth / measured)).coerceAtLeast(7f)
+        measured = paint.measureText(text)
+        while (measured > maxWidth && text.length > 1) {
+            text = text.dropLast(if (text.length > 2) 2 else 1) + "…"
+            measured = paint.measureText(text)
+        }
+    }
+    val fm = paint.fontMetrics
+    val centerOffset = -(fm.ascent + fm.descent) / 2f
+    val topOffset = centerOffset + fm.ascent
+    val bottomOffset = centerOffset + fm.descent
+    val minY = 1f - topOffset
+    val maxY = ch - 1f - bottomOffset
+    val safeY = if (minY <= maxY) y.coerceIn(minY, maxY) else ch / 2f
+    val safeX = when (paint.textAlign) {
+        Paint.Align.LEFT -> x.coerceIn(margin, (cw - margin - measured).coerceAtLeast(margin))
+        Paint.Align.RIGHT -> x.coerceIn((margin + measured).coerceAtMost(cw - margin), cw - margin)
+        else -> x.coerceIn(
+            (margin + measured / 2f).coerceAtMost(cw - margin),
+            (cw - margin - measured / 2f).coerceAtLeast(margin)
+        )
+    }
+    drawText(text, safeX, safeY + centerOffset, paint)
 }
 
 fun Canvas.rrect(l: Float, t: Float, r: Float, b: Float, rad: Float, p: Paint) {

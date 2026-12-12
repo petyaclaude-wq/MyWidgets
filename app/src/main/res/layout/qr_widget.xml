@@ -3,12 +3,12 @@
     android:id="@+id/qr_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/qr_widget_bg"
-    android:padding="8dp">
+    android:background="@drawable/qr_widget_bg">
     <ImageView
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:layout_gravity="center"
         android:contentDescription="QR-сканер"
-        android:scaleType="fitCenter"
+        android:scaleType="centerInside"
         android:src="@drawable/ic_qr_widget" />
 </FrameLayout>

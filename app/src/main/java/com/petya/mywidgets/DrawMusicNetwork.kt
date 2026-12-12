@@ -20,8 +20,11 @@ object DrawMusic {
         val artist = state.artist.take(30)
         val progress = if (state.duration > 0) (state.position.toFloat() / state.duration).coerceIn(0f, 1f) else 0.28f
         val scale = (Store.num(q.ctx, "elem_text_scale_${q.id}", 100) / 100f).coerceIn(.75f, 1.35f)
-        fun txt(s: String, x: Float, y: Float, size: Float, color: Int = fg, weight: Int = 0, align: Paint.Align = Paint.Align.CENTER) {
-            c.txt(s, x, y, textP(color, size * scale, weight, align))
+        fun txt(
+            s: String, x: Float, y: Float, size: Float, color: Int = fg,
+            weight: Int = 0, align: Paint.Align = Paint.Align.CENTER, maxWidth: Float? = null
+        ) {
+            c.txt(s, x, y, textP(color, size * scale, weight, align), maxWidth)
         }
         fun art(l: Float, t: Float, r: Float, b: Float, radius: Float = m * .07f) {
             val dst = RectF(l, t, r, b)
@@ -178,8 +181,8 @@ object DrawMusic {
                 txt(artist, w * .50f, h * .76f, m * .07f, alphaOf(fg, .7f))
             }
             16 -> { // micro player with left-aligned text and compact controls
-                txt(title, w * .08f, h * .34f, m * .115f, fg, 2, Paint.Align.LEFT)
-                txt(artist, w * .08f, h * .51f, m * .075f, alphaOf(fg, .67f), 0, Paint.Align.LEFT)
+                txt(title, w * .08f, h * .34f, m * .115f, fg, 2, Paint.Align.LEFT, w * .68f)
+                txt(artist, w * .08f, h * .51f, m * .075f, alphaOf(fg, .67f), 0, Paint.Align.LEFT, w * .68f)
                 waveform(h * .72f, w * .08f, w * .92f, 24, h * .16f)
                 c.drawCircle(w * .88f, h * .26f, m * .10f, fillP(accent))
                 txt(if (state.playing) "Ⅱ" else "▶", w * .88f, h * .26f, m * .07f, Color.WHITE, 3)
@@ -193,8 +196,8 @@ object DrawMusic {
             }
             18 -> { // audio waveform ribbon with large decorative music note
                 txt("♫", w * .20f, h * .51f, m * .36f, accent, 3)
-                txt(title, w * .40f, h * .34f, m * .105f, fg, 2, Paint.Align.LEFT)
-                txt(artist, w * .40f, h * .49f, m * .075f, alphaOf(fg, .64f), 0, Paint.Align.LEFT)
+                txt(title, w * .40f, h * .34f, m * .105f, fg, 2, Paint.Align.LEFT, w * .50f)
+                txt(artist, w * .40f, h * .49f, m * .075f, alphaOf(fg, .64f), 0, Paint.Align.LEFT, w * .50f)
                 waveform(h * .70f, w * .38f, w * .92f, 18, h * .26f)
                 trackLine(h * .90f, w * .38f, w * .92f, m * .01f)
             }
@@ -218,8 +221,11 @@ object DrawNetwork {
         val status = when { !data.connected -> "Нет подключения"; data.validated -> "Интернет доступен"; else -> "Подключено · без проверки" }
         val down = if (data.downloadMbps <= 0.001) "0.0" else "%.1f".format(data.downloadMbps)
         val up = if (data.uploadMbps <= 0.001) "0.0" else "%.1f".format(data.uploadMbps)
-        fun txt(s: String, x: Float, y: Float, size: Float, color: Int = fg, weight: Int = 0, align: Paint.Align = Paint.Align.CENTER) {
-            c.txt(s, x, y, textP(color, size * scale, weight, align))
+        fun txt(
+            s: String, x: Float, y: Float, size: Float, color: Int = fg,
+            weight: Int = 0, align: Paint.Align = Paint.Align.CENTER, maxWidth: Float? = null
+        ) {
+            c.txt(s, x, y, textP(color, size * scale, weight, align), maxWidth)
         }
         fun barSignal(x: Float, bottom: Float, scale: Float = 1f) {
             for (i in 0..3) {
@@ -256,13 +262,14 @@ object DrawNetwork {
             c.drawPath(path, strokeP(accent, m * .012f))
         }
         fun statsRow(y: Float, left: Float = w * .10f, right: Float = w * .90f, size: Float = m * .11f) {
-            txt("↓ $down Мбит/с", left, y, size, fg, 2, Paint.Align.LEFT)
-            txt("↑ $up Мбит/с", right, y, size, fg, 2, Paint.Align.RIGHT)
+            val columnWidth = (right - left) * 0.44f
+            txt("↓ $down Мбит/с", left, y, size, fg, 2, Paint.Align.LEFT, columnWidth)
+            txt("↑ $up Мбит/с", right, y, size, fg, 2, Paint.Align.RIGHT, columnWidth)
         }
         when (variant.coerceIn(0, 19)) {
             0 -> { // reference mockup: Wi-Fi identity, two real-time rates and live line
                 wifi(w * .15f, h * .30f, m * .15f)
-                txt(data.kind, w * .28f, h * .29f, m * .11f, fg, 2, Paint.Align.LEFT)
+                txt(data.kind, w * .28f, h * .29f, m * .11f, fg, 2, Paint.Align.LEFT, w * .20f)
                 c.drawCircle(w * .51f, h * .29f, m * .022f, fillP(if (data.validated) 0xFF22C55E.toInt() else 0xFFF59E0B.toInt()))
                 barSignal(w * .79f, h * .38f)
                 statsRow(h * .55f, w * .10f, w * .90f, m * .105f)
@@ -296,8 +303,8 @@ object DrawNetwork {
                 statsRow(h * .90f, w * .10f, w * .90f, m * .075f)
             }
             4 -> { // top status line, horizontal throughput bars
-                txt(data.kind, w * .10f, h * .19f, m * .11f, fg, 2, Paint.Align.LEFT)
-                txt(if (data.validated) "ONLINE" else "CHECKING", w * .90f, h * .19f, m * .07f, accent, 3, Paint.Align.RIGHT)
+                txt(data.kind, w * .10f, h * .19f, m * .11f, fg, 2, Paint.Align.LEFT, w * .36f)
+                txt(if (data.validated) "ONLINE" else "CHECKING", w * .90f, h * .19f, m * .07f, accent, 3, Paint.Align.RIGHT, w * .30f)
                 txt("Загрузка", w * .10f, h * .43f, m * .07f, alphaOf(fg, .7f), 0, Paint.Align.LEFT)
                 c.rrect(w * .10f, h * .50f, w * .90f, h * .59f, m * .025f, fillP(alphaOf(fg, .12f)))
                 c.rrect(w * .10f, h * .50f, w * (.10f + .8f * (data.downloadMbps / 100.0).coerceIn(.02, 1.0)).toFloat(), h * .59f, m * .025f, fillP(accent))
@@ -381,11 +388,11 @@ object DrawNetwork {
                 txt("ТРАФИК", w * .10f, h * .19f, m * .075f, accent, 3, Paint.Align.LEFT)
                 txt("Сейчас", w * .90f, h * .19f, m * .065f, alphaOf(fg, .62f), 0, Paint.Align.RIGHT)
                 c.drawLine(w * .10f, h * .34f, w * .90f, h * .34f, strokeP(alphaOf(fg, .16f), m * .008f))
-                txt("↓ Входящий", w * .12f, h * .53f, m * .08f, fg, 1, Paint.Align.LEFT)
-                txt("$down", w * .88f, h * .53f, m * .13f, accent, 2, Paint.Align.RIGHT)
+                txt("↓ Входящий", w * .12f, h * .53f, m * .08f, fg, 1, Paint.Align.LEFT, w * .34f)
+                txt("$down", w * .88f, h * .53f, m * .13f, accent, 2, Paint.Align.RIGHT, w * .24f)
                 c.drawLine(w * .10f, h * .68f, w * .90f, h * .68f, strokeP(alphaOf(fg, .16f), m * .008f))
-                txt("↑ Исходящий", w * .12f, h * .82f, m * .08f, fg, 1, Paint.Align.LEFT)
-                txt("$up", w * .88f, h * .82f, m * .13f, 0xFF22C55E.toInt(), 2, Paint.Align.RIGHT)
+                txt("↑ Исходящий", w * .12f, h * .82f, m * .08f, fg, 1, Paint.Align.LEFT, w * .34f)
+                txt("$up", w * .88f, h * .82f, m * .13f, 0xFF22C55E.toInt(), 2, Paint.Align.RIGHT, w * .24f)
             }
             15 -> { // signal as a row of outlined nodes
                 txt(data.kind, w * .50f, h * .22f, m * .10f, fg, 2)
