@@ -21,14 +21,10 @@ class Theme(val bg: Int, val fg: Int, val accent: Int)
 /** Всё, что нужно рисовальщику одного виджета. */
 class Q(
     val ctx: Context, val id: Int, val c: Canvas,
-    val w: Float, private val rawH: Float, val t: Theme,
+    val w: Float, val h: Float, val t: Theme,
     val reservedBottom: Float = 0f
 ) {
-    // All drawing coordinates use the actual content area. The remote-control
-    // strip of music widgets is outside this area and must not squeeze text,
-    // rings or progress bars into one another.
-    val contentH = (rawH - reservedBottom).coerceAtLeast(1f)
-    val h = contentH
+    val contentH = (h - reservedBottom).coerceAtLeast(1f)
     val m = min(w, contentH)
     val cx = w / 2f
     val cy = contentH / 2f
