@@ -56,7 +56,7 @@
 
         <receiver
             android:name=".FolderWidget"
-            android:label="Папка с приложениями — 2×4"
+            android:label="Папка с приложениями — 4×2"
             android:exported="false">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
@@ -116,7 +116,7 @@
 
         <receiver
             android:name=".LibraryWidgetFolder24"
-            android:label="Из библиотеки — папки 2×4"
+            android:label="Из библиотеки — папки 4×2"
             android:exported="false">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
