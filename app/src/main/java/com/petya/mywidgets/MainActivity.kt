@@ -1361,9 +1361,9 @@ class MainActivity : Activity() {
         val preset = Store.preset(this, id)
         // Количество мест и отметка крупных значков берутся из реальной схемы.
         val providerName = AppWidgetManager.getInstance(this).getAppWidgetInfo(id)?.provider?.className.orEmpty()
-        val isPortraitFolder = providerName == LibraryWidgetFolder24::class.java.name
-        val folderW = if (isPortraitFolder) 240f else 180f
-        val folderH = if (isPortraitFolder) 110f else 120f
+        val isWideFolder = providerName == LibraryWidgetFolder24::class.java.name
+        val folderW = if (isWideFolder) 240f else 180f
+        val folderH = if (isWideFolder) 110f else 120f
         val slotRects = when {
             preset?.type == Library.T_FOLDER -> DrawFolder.layout(preset.variant, folderW, folderH)
             preset?.type == Library.T_APPS -> DrawExtra.appRects(180f, 120f) // старые экземпляры
@@ -1677,10 +1677,10 @@ class MainActivity : Activity() {
                     "wide" -> "library_wide"
                     "tall" -> "library_tall"
                     "large" -> "library_large"
-                    "folder24" -> "library_folder24"
+                    "folder42" -> "library_folder24"
                     else -> "library_square"
                 }
-                // Совместимость с экземплярами папки, созданными до профиля 2×4.
+                // Совместимость с экземплярами папки, созданными до профиля 4×2.
                 if (group == "library_folder24" && current["library_folder24"]?.isEmpty() != false &&
                     current["library_wide"]?.isEmpty() == false) group = "library_wide"
                 groups.getOrPut(group) { mutableListOf() }.add(oldId)
