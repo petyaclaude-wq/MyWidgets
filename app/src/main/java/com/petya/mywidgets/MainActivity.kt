@@ -157,7 +157,7 @@ class MainActivity : Activity() {
             tag = "bar"
             setPadding(dp(6), dp(6), dp(6), dp(6))
         }
-        for ((i, name) in listOf("Мои виджеты", "Библиотека").withIndex()) {
+        for ((i, name) in listOf("Виджеты", "Каталог").withIndex()) {
             val b = Button(this).apply {
                 text = name
                 textSize = 14f
@@ -265,7 +265,7 @@ class MainActivity : Activity() {
         val cur = if (android.os.Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
         val city = Store.str(this, "city")
         cityBtn.text = if (city.isBlank()) "Определить город" else "$city · обновить"
-        say("My Widgets V$version · сборка $cur")
+        say("Версия $version · сборка $cur")
     }
 
     private fun widgetIds(cls: Class<*>): IntArray =
@@ -476,57 +476,77 @@ class MainActivity : Activity() {
     private fun buildMyTab(): View {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(28), dp(20), dp(20))
+            setPadding(dp(20), dp(24), dp(20), dp(20))
         }
+
+        // Верхняя часть повторяет макет: название и версия слева,
+        // две самостоятельные кнопки действий справа.
         val head = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        head.addView(title("My Widgets V${versionName()}").apply { textSize = 24f }, LinearLayout.LayoutParams(0, WRAP, 1f))
-        head.addView(Button(this).apply {
-            text = "Оформление"
+        val heading = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        heading.addView(title("My Widgets").apply { textSize = 25f })
+        statusView = TextView(this).apply {
             textSize = 12f
-            setPadding(dp(14), 0, dp(14), 0)
-            styleBtn(this, TONE, TONE2, 20)
-            setOnClickListener {
-                if (panel.visibility == View.VISIBLE) collapse(panel) else expand(panel)
-            }
-        }, LinearLayout.LayoutParams(WRAP, dp(38)))
+            setTextColor(SUB)
+            setPadding(dp(2), dp(3), 0, 0)
+        }
+        heading.addView(statusView)
+        head.addView(heading, LinearLayout.LayoutParams(0, WRAP, 1f))
+
+        val headerActions = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        headerActions.addView(btn("Дизайн") {
+            if (panel.visibility == View.VISIBLE) collapse(panel) else expand(panel)
+        }.apply { textSize = 12f }, LinearLayout.LayoutParams(dp(116), dp(38)))
+        headerActions.addView(btn("Обновление") { checkUpdate() }.apply {
+            textSize = 12f
+        }, LinearLayout.LayoutParams(dp(116), dp(38)).apply { topMargin = dp(6) })
+        head.addView(headerActions)
         box.addView(head)
 
-        statusView = TextView(this).apply {
-            textSize = 13f
-            setTextColor(SUB)
-            setPadding(dp(2), dp(4), 0, dp(8))
-        }
-        box.addView(statusView)
         cityBtn = Button(this).apply {
-            textSize = 12f
-            setPadding(dp(14), 0, dp(14), 0)
+            textSize = 11f
+            setPadding(dp(12), 0, dp(12), 0)
             styleBtn(this, 0x00000000, TONE2, 18)
             setOnClickListener { requestLocation() }
         }
-        box.addView(cityBtn, LinearLayout.LayoutParams(WRAP, dp(34)))
+        box.addView(cityBtn, LinearLayout.LayoutParams(WRAP, dp(32)).apply {
+            topMargin = dp(7)
+        })
 
         panel = buildPanel()
-        box.addView(panel, lp(MATCH, WRAP, 14))
+        box.addView(panel, lp(MATCH, WRAP, 12))
 
         box.addView(TextView(this).apply {
-            text = "Мои виджеты"
+            text = "Виджеты"
             textSize = 13f
             setTextColor(SUB)
-            setPadding(dp(4), dp(22), 0, dp(6))
+            setPadding(dp(4), dp(20), 0, dp(7))
         })
         listBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         box.addView(listBox)
 
-        box.addView(TextView(this).apply {
-            text = "Добавить остальные виджеты: долгий тап по рабочему столу → Виджеты → My Widgets. " +
-                "Выбери дизайн во вкладке «Библиотека» — подходящий размер виджета назначится автоматически. QR-сканер добавляется там же: «Библиотека» → «Сканер QR»."
+        val info = card()
+        info.addView(TextView(this).apply {
+            text = "Информация"
+            textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(INK)
+        })
+        info.addView(TextView(this).apply {
+            text = "Чтобы добавить виджет на рабочий стол, удерживай пустое место → «Виджеты» → My Widgets. Дизайн и настройки выбранного виджета доступны в его карточке."
             textSize = 12f
             setTextColor(SUB)
-            setPadding(dp(4), dp(14), dp(4), 0)
+            setPadding(0, dp(5), 0, 0)
         })
+        box.addView(info, lp(MATCH, WRAP, 14))
         return box
     }
 
@@ -603,22 +623,92 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun widgetGlyph(title: String): String = when {
+        title.contains("QR", true) -> "▦"
+        title.contains("пап", true) -> "▣"
+        title.contains("фото", true) -> "▧"
+        title.contains("батар", true) -> "▰"
+        title.contains("час", true) || title.contains("аналог", true) -> "◷"
+        title.contains("погод", true) -> "☀"
+        title.contains("календар", true) -> "▦"
+        title.contains("замет", true) -> "✎"
+        title.contains("дней", true) -> "◷"
+        title.contains("музык", true) -> "♫"
+        title.contains("интернет", true) -> "◉"
+        title.contains("памят", true) -> "▤"
+        title.contains("хранили", true) -> "▥"
+        title.contains("фокус", true) -> "✦"
+        else -> "◇"
+    }
+
     private fun row(title: String, acts: List<Pair<String, () -> Unit>>): LinearLayout {
-        val c = card()
-        c.addView(TextView(this).apply { text = title; textSize = 15f; setTextColor(INK) })
-        val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        for ((i, pr) in acts.withIndex()) {
-            val b = Button(this).apply {
-                text = pr.first
-                textSize = 12f
-                styleBtn(this, TONE, TONE2, 20)
-                setOnClickListener { pr.second() }
+        val c = card().apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+        }
+
+        val left = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+        }
+        val icon = TextView(this).apply {
+            text = widgetGlyph(title)
+            textSize = 31f
+            gravity = Gravity.CENTER
+            setTextColor(INK)
+            background = shape(alphaOf(TONE, 0.18f), 20, TONE2)
+        }
+        left.addView(icon, LinearLayout.LayoutParams(dp(64), dp(64)))
+        left.addView(TextView(this).apply {
+            text = title
+            textSize = 11f
+            maxLines = 2
+            gravity = Gravity.CENTER
+            setTextColor(INK)
+            setPadding(0, dp(5), 0, dp(3))
+        }, LinearLayout.LayoutParams(MATCH, WRAP))
+
+        val colorAction = acts.firstOrNull { it.first == "Цвет" }
+        if (colorAction != null) {
+            left.addView(Button(this).apply {
+                text = "Цвет"
+                textSize = 11f
+                minWidth = 0
+                setPadding(dp(8), 0, dp(8), 0)
+                styleBtn(this, 0x00000000, TONE2, 16)
+                setOnClickListener { colorAction.second() }
+            }, LinearLayout.LayoutParams(MATCH, dp(34)).apply { topMargin = dp(4) })
+        }
+        c.addView(left, LinearLayout.LayoutParams(dp(104), WRAP))
+
+        val right = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        val visibleActions = acts.filterNot { it.first == "Цвет" }
+        for ((i, action) in visibleActions.withIndex()) {
+            val label = when (action.first) {
+                "Сменить вид" -> "Выбрать дизайн"
+                "Элементы" -> "Редактор оформления"
+                "Приложения" -> "Порядок приложений"
+                "Подключить" -> "Подключить плеер"
+                "Открыть" -> "Открыть сканер"
+                else -> action.first
             }
-            line.addView(b, LinearLayout.LayoutParams(0, dp(42), 1f).apply {
-                if (i > 0) leftMargin = dp(6)
+            right.addView(Button(this).apply {
+                text = label
+                textSize = 11f
+                minHeight = 0
+                setPadding(dp(8), 0, dp(8), 0)
+                styleBtn(this, if (label == "Редактор оформления") TONE else 0x00000000, TONE2, 16)
+                setOnClickListener { action.second() }
+            }, LinearLayout.LayoutParams(MATCH, dp(38)).apply {
+                if (i > 0) topMargin = dp(6)
             })
         }
-        c.addView(line, lp(MATCH, WRAP, 10))
+        c.addView(right, LinearLayout.LayoutParams(0, WRAP, 1f).apply {
+            leftMargin = dp(12)
+        })
         return c
     }
 
@@ -657,7 +747,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(28), dp(20), dp(20))
         }
-        box.addView(title("Библиотека"))
+        box.addView(title("Каталог"))
         box.addView(TextView(this).apply {
             text = "${(Library.types.size - 1) * Library.VARIANTS + 1} вариантов: " +
                 "${Library.types.size - 1} типов виджетов по ${Library.VARIANTS} видов и отдельный QR-сканер"
