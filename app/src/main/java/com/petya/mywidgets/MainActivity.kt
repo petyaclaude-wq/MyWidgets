@@ -223,6 +223,7 @@ class MainActivity : Activity() {
         backdrop.set(BG, glassOn, glassPct / 100f, glassBlur.toFloat())
         selectTab(0)
         tintControls()
+        refreshColorModeButtons()
     }
 
     override fun onResume() {
