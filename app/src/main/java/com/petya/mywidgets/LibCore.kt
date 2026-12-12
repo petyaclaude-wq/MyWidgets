@@ -77,17 +77,27 @@ fun Canvas.txt(s: String, x: Float, y: Float, p: Paint, requestedMaxWidth: Float
             2f * minOf(x - margin, cw - x - margin)
         }
     }
-    val maxWidth = (requestedMaxWidth ?: automaticMaxWidth)
-        .coerceIn(minOf(cw * 0.08f, hardMaxWidth), hardMaxWidth)
+    // Явно заданная ширина — это граница своей колонки/карточки. Не расширяем
+    // её до 8% Canvas: такое расширение сталкивало подписи с соседними иконками
+    // и текстом в узких макетах (особенно wide/tall).
+    val maxWidth = if (requestedMaxWidth != null) {
+        requestedMaxWidth.coerceIn(1f, hardMaxWidth)
+    } else {
+        automaticMaxWidth.coerceIn(minOf(cw * 0.08f, hardMaxWidth), hardMaxWidth)
+    }
     var text = s
     val originalSize = paint.textSize
     var measured = paint.measureText(text)
     if (measured > maxWidth && measured > 0f) {
-        paint.textSize = (originalSize * (maxWidth / measured)).coerceAtLeast(7f)
+        paint.textSize = (originalSize * (maxWidth / measured)).coerceAtLeast(1f)
         measured = paint.measureText(text)
         while (measured > maxWidth && text.length > 1) {
             text = text.dropLast(if (text.length > 2) 2 else 1) + "…"
             measured = paint.measureText(text)
+        }
+        // Даже один символ не должен выйти за выделенную область.
+        if (measured > maxWidth && measured > 0f) {
+            paint.textSize = (paint.textSize * maxWidth / measured).coerceAtLeast(1f)
         }
     }
     val fm = paint.fontMetrics
