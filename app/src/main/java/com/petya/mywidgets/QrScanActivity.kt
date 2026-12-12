@@ -20,11 +20,12 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.view.LifecycleCameraController
 import androidx.camera.view.PreviewView
-import com.google.mlkit.vision.barcode.Barcode
+import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.barcode.BarcodeScanner
 import com.google.mlkit.vision.barcode.BarcodeScannerOptions
 import com.google.mlkit.vision.barcode.BarcodeScanning
@@ -44,15 +45,21 @@ class QrScanActivity : ComponentActivity() {
     private var barcodeScanner: BarcodeScanner? = null
     private val analysisExecutor = Executors.newSingleThreadExecutor()
     private val scanHandled = AtomicBoolean(false)
-    private var permissionRequestPending = false
+    private val cameraPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) startScanner()
+            else {
+                Toast.makeText(this, "Для сканирования нужен доступ к камере", Toast.LENGTH_LONG).show()
+                finish()
+            }
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         buildScannerUi()
 
         if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
-            permissionRequestPending = true
-            requestPermissions(arrayOf(Manifest.permission.CAMERA), REQUEST_CAMERA)
+            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
         } else {
             startScanner()
         }
@@ -212,23 +219,6 @@ class QrScanActivity : ComponentActivity() {
         dialog.setOnCancelListener { finish() }.show()
     }
 
-    @Deprecated("Deprecated in Android")
-    override fun onRequestPermissionsResult(
-        requestCode: Int,
-        permissions: Array<out String>,
-        grantResults: IntArray
-    ) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode != REQUEST_CAMERA || !permissionRequestPending) return
-        permissionRequestPending = false
-        if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
-            startScanner()
-        } else {
-            Toast.makeText(this, "Для сканирования нужен доступ к камере", Toast.LENGTH_LONG).show()
-            finish()
-        }
-    }
-
     override fun onDestroy() {
         cameraController?.clearImageAnalysisAnalyzer()
         previewView.controller = null
@@ -240,9 +230,6 @@ class QrScanActivity : ComponentActivity() {
     private fun dp(value: Int): Int =
         (value * resources.displayMetrics.density + 0.5f).toInt()
 
-    companion object {
-        private const val REQUEST_CAMERA = 7401
-    }
 }
 
 /** Four corner guides leave the QR itself unobstructed. */
