@@ -23,7 +23,7 @@ import org.json.JSONObject
 
 object WidgetUpdater {
 
-    /** Восемь крупных слотов: сетка 2×4 для вертикальной папки. */
+    /** Восемь слотов папки: сетка 4×2 для горизонтального профиля. */
     private val slots = intArrayOf(
         R.id.i0, R.id.i1, R.id.i2, R.id.i3,
         R.id.i4, R.id.i5, R.id.i6, R.id.i7
