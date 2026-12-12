@@ -96,7 +96,9 @@ object DrawExtended {
                 c.txt("$pct%",q.cx,q.h*.76f,textP(fg,m*.24f,2)); c.txt(if(charging)"Идёт зарядка" else "Остаток энергии",q.cx,q.h*.89f,textP(alphaOf(fg,.65f),m*.075f))
             }
             4 -> { // Боковой разрез: крупный процент и вертикальная шкала
-                c.txt("$pct",q.w*.36f,q.h*.50f,textP(fg,m*.42f,1)); c.txt("%",q.w*.58f,q.h*.50f,textP(col,m*.20f,2))
+                // Процент — единый текстовый блок: отдельные «число» и «%» пересекались
+                // при трёхзначном значении и на узких tall-профилях.
+                c.txt("$pct%",q.w*.38f,q.h*.47f,textP(fg,m*.34f,1),q.w*.58f)
                 val x=q.w*.83f; val top=q.h*.20f; val bottom=q.h*.78f
                 c.rrect(x-m*.055f,top,x+m*.055f,bottom,m*.05f,strokeP(alphaOf(fg,.4f),m*.018f))
                 c.rrect(x-m*.035f,bottom-(bottom-top-.04f*m)*f,x+m*.035f,bottom-.02f*m,m*.03f,fillP(col))
@@ -225,7 +227,9 @@ object DrawExtended {
                 ring(c,q.cx,q.cy,r,q.m*.025f,(h%12+m/60f)/12f,a,fg);ring(c,q.cx,q.cy,r*.78f,q.m*.025f,m/60f,0xFF38BDF8.toInt(),fg);ring(c,q.cx,q.cy,r*.56f,q.m*.025f,s/60f,0xFFF59E0B.toInt(),fg);c.txt(two(h)+":"+two(m),q.cx,q.cy,textP(fg,q.m*.12f,2))
             }
         }
-        title(q,"${two(h)}:${two(m)}",q.h*.91f,.07f)
+        // Цифровое время вынесено в свободную верхнюю полосу. Раньше оно
+        // накладывалось на нижнюю подпись даты/минут в нескольких вариантах.
+        title(q,"${two(h)}:${two(m)}",q.h*.09f,.065f)
     }
 
     private fun hand(c: Canvas,cx:Float,cy:Float,r:Float,deg:Float,color:Int,width:Float){val p=pol(cx,cy,r,deg);c.drawLine(cx,cy,p.x,p.y,strokeP(color,width))}
@@ -352,7 +356,10 @@ object DrawExtended {
                 c.rrect(q.w*.08f,q.h*.13f,q.w*.13f,q.h*.87f,m*.02f,fillP(a));drawWrapped(q,text,q.w*.19f,q.h*.18f,q.w*.72f,q.h*.68f,m*.085f,fg)
             }
             1->{ // Крупная кавычка и курсивный текст
-                c.txt("“",q.w*.18f,q.h*.32f,textP(alphaOf(a,.55f),m*.45f,3));drawWrapped(q,text,q.w*.20f,q.h*.28f,q.w*.70f,q.h*.53f,m*.09f,fg,true)
+                // Кавычка служит отдельным верхним акцентом, а текст начинается ниже.
+                // Старый крупный знак стоял поверх первой строки заметки.
+                c.txt("“",q.w*.17f,q.h*.25f,textP(alphaOf(a,.55f),m*.24f,3))
+                drawWrapped(q,text,q.w*.13f,q.h*.38f,q.w*.74f,q.h*.48f,m*.082f,fg,true)
             }
             2->{ // Карточка со шапкой и текстовым блоком
                 c.rrect(q.w*.08f,q.h*.10f,q.w*.92f,q.h*.90f,m*.07f,fillP(alphaOf(fg,.07f)));c.rrect(q.w*.08f,q.h*.10f,q.w*.92f,q.h*.28f,m*.07f,fillP(alphaOf(a,.25f)));c.txt("ЗАМЕТКА",q.w*.16f,q.h*.20f,textP(fg,m*.08f,2,Paint.Align.LEFT));drawWrapped(q,text,q.w*.16f,q.h*.36f,q.w*.68f,q.h*.48f,m*.08f,fg)
