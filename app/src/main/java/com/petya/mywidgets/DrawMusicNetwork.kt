@@ -347,12 +347,12 @@ object DrawNetwork {
                 txt(data.kind, w * .50f, h * .91f, m * .065f, alphaOf(fg, .62f))
             }
             9 -> { // two giant metric circles
-                ring(c, w * .28f, h * .47f, m * .19f, m * .04f, (data.downloadMbps / 100.0).toFloat().coerceIn(0f, 1f), accent, fg)
-                ring(c, w * .72f, h * .47f, m * .19f, m * .04f, (data.uploadMbps / 100.0).toFloat().coerceIn(0f, 1f), 0xFF22C55E.toInt(), fg)
-                txt(down, w * .28f, h * .46f, m * .15f, fg, 2)
-                txt(up, w * .72f, h * .46f, m * .15f, fg, 2)
-                txt("↓ Мбит/с", w * .28f, h * .75f, m * .065f, alphaOf(fg, .7f))
-                txt("↑ Мбит/с", w * .72f, h * .75f, m * .065f, alphaOf(fg, .7f))
+                ring(c, w * .25f, h * .47f, m * .21f, m * .04f, (data.downloadMbps / 100.0).toFloat().coerceIn(0f, 1f), accent, fg)
+                ring(c, w * .75f, h * .47f, m * .21f, m * .04f, (data.uploadMbps / 100.0).toFloat().coerceIn(0f, 1f), 0xFF22C55E.toInt(), fg)
+                txt(down, w * .25f, h * .46f, m * .12f, fg, 2, Paint.Align.CENTER, w * .36f)
+                txt(up, w * .75f, h * .46f, m * .12f, fg, 2, Paint.Align.CENTER, w * .36f)
+                txt("↓ Мбит/с", w * .25f, h * .75f, m * .065f, alphaOf(fg, .7f))
+                txt("↑ Мбит/с", w * .75f, h * .75f, m * .065f, alphaOf(fg, .7f))
             }
             10 -> { // left icon, right stacked value labels
                 wifi(w * .21f, h * .48f, m * .20f)
