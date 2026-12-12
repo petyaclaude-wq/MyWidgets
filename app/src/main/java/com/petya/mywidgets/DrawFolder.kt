@@ -34,10 +34,14 @@ object DrawFolder {
             10 -> {
                 if (h > w * 1.12f) {
                     // Portrait 2×4 folder profile: eight comfortable, evenly spaced app targets.
-                    grid(w * 0.08f, h * 0.045f, w * 0.92f, h * 0.955f, 2, 4, 0.86f)
+                    // Оставляем нижнюю полосу под подсказку «Выбери приложения»;
+                    // раньше четвёртый ряд иконок упирался в текст.
+                    grid(w * 0.08f, h * 0.04f, w * 0.92f, h * 0.86f, 2, 4, 0.78f)
                 } else {
                     val big = min(h * 0.36f, w * 0.21f)
-                    val small = min(h * 0.25f, w * 0.15f)
+                    // Между тремя рядами нужны физические промежутки, а не соприкасающиеся
+                    // квадратные иконки (при широком профиле прежний размер был 0.25h).
+                    val small = min(h * 0.20f, w * 0.12f)
                     val left = w * 0.17f
                     val rightStart = w * 0.39f
                     val rightEnd = w * 0.88f
