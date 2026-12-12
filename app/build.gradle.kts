@@ -13,7 +13,7 @@ android {
         targetSdk = 34
         val vc = (project.findProperty("versionCode") as String?)?.toInt() ?: 1
         versionCode = vc
-        versionName = "2.4.0"
+        versionName = "2.5.0"
     }
 
     signingConfigs {
@@ -51,4 +51,6 @@ android {
 
 dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
+    implementation("com.journeyapps:zxing-android-embedded:4.3.0")
+    implementation("com.google.zxing:core:3.5.3")
 }

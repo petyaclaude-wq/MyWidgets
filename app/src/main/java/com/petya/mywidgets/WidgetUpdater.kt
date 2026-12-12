@@ -42,6 +42,12 @@ object WidgetUpdater {
         )
     }
 
+    private fun musicAction(ctx: Context, id: Int, action: String): PendingIntent =
+        PendingIntent.getBroadcast(
+            ctx, id * 31 + action.hashCode(), Intent(ctx, MusicControlReceiver::class.java).setAction(action),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
     private fun sizeDp(ctx: Context, mgr: AppWidgetManager, id: Int): Pair<Int, Int> {
         val o = mgr.getAppWidgetOptions(id)
         val land = ctx.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -128,17 +134,30 @@ object WidgetUpdater {
             val type = pr?.type ?: 0
             val variant = pr?.variant ?: 0
             // по таймеру перерисовываем только «живые» типы: батарея, часы, аналоговые
-            if (tickOnly && type !in setOf(Library.T_BATTERY, Library.T_CLOCK, Library.T_ANALOG, Library.T_STORAGE, Library.T_MEMORY, Library.T_CONNECTIVITY, Library.T_FOCUS)) continue
+            if (tickOnly && type !in setOf(Library.T_BATTERY, Library.T_CLOCK, Library.T_ANALOG, Library.T_STORAGE, Library.T_MEMORY, Library.T_CONNECTIVITY, Library.T_FOCUS, Library.T_MUSIC, Library.T_INTERNET)) continue
             val folder = type == Library.T_FOLDER || type == Library.T_APPS
-            val rv = RemoteViews(ctx.packageName, if (folder) R.layout.lib_folder else R.layout.lib_widget)
+            val music = type == Library.T_MUSIC
+            val layout = when { folder -> R.layout.lib_folder; music -> R.layout.music_widget; else -> R.layout.lib_widget }
+            val rv = RemoteViews(ctx.packageName, layout)
             val (w, h) = sizeDp(ctx, mgr, id)
             val bmp = try {
                 LibRender.render(ctx, id, type, variant, w, h)
             } catch (e: Exception) {
                 null
             }
-            if (bmp != null) rv.setImageViewBitmap(R.id.lib_bg, bmp)
-            rv.setOnClickPendingIntent(R.id.lib_root, openApp(ctx, id))
+            if (bmp != null) {
+                rv.setImageViewBitmap(if (music) R.id.music_bg else R.id.lib_bg, bmp)
+            }
+            if (music) {
+                val state = MusicSessions.snapshot(ctx)
+                rv.setTextViewText(R.id.music_toggle, if (state.playing) "Ⅱ" else "▶")
+                rv.setOnClickPendingIntent(R.id.music_prev, musicAction(ctx, id, MusicSessions.ACTION_PREVIOUS))
+                rv.setOnClickPendingIntent(R.id.music_toggle, musicAction(ctx, id, MusicSessions.ACTION_TOGGLE))
+                rv.setOnClickPendingIntent(R.id.music_next, musicAction(ctx, id, MusicSessions.ACTION_NEXT))
+                rv.setOnClickPendingIntent(R.id.music_root, openApp(ctx, id))
+            } else {
+                rv.setOnClickPendingIntent(R.id.lib_root, openApp(ctx, id))
+            }
             if (type == Library.T_APPS) bindApps(ctx, rv, id, w, h) // legacy widgets
             else if (type == Library.T_FOLDER) bindFolder(ctx, rv, id, variant, w, h)
             mgr.updateAppWidget(id, rv)

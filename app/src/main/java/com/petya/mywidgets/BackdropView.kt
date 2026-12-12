@@ -20,7 +20,7 @@ class BackdropView(ctx: Context) : View(ctx) {
     private var glassOn = false
     private var glassStrength = 0f
 
-    fun set(base: Int, glass: Boolean, t: Float) {
+    fun set(base: Int, glass: Boolean, t: Float, blurDp: Float = 10f) {
         val hsv = FloatArray(3)
         Color.colorToHSV(base, hsv)
         val k = (hsv[1] / 0.6f).coerceIn(0f, 1f)
@@ -36,8 +36,8 @@ class BackdropView(ctx: Context) : View(ctx) {
         b2 = col(35f, 0.30f + 0.55f * g, 1f, (0x70 + 0x65 * g).toInt())
         b3 = col(-35f, 0.30f + 0.55f * g, 1f, (0x68 + 0x60 * g).toInt())
         if (Build.VERSION.SDK_INT >= 31) {
-            val blur = 2f + 18f * g
-            setRenderEffect(if (glass) RenderEffect.createBlurEffect(blur, blur, Shader.TileMode.MIRROR) else null)
+            val blurPx = blurDp.coerceIn(0f, 30f) * resources.displayMetrics.density
+            setRenderEffect(if (glass && blurPx > 0f) RenderEffect.createBlurEffect(blurPx, blurPx, Shader.TileMode.MIRROR) else null)
         }
         invalidate()
     }

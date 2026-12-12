@@ -17,9 +17,14 @@ class GlassSurfaceDrawable(
     private val radius: Float,
     private val tint: Int,
     strength: Float,
-    private val borderWidth: Float
+    private val borderWidth: Float,
+    transparency: Float = 0.62f,
+    private val highlights: Boolean = true,
+    private val reflections: Boolean = true,
+    private val edgeEnabled: Boolean = true
 ) : Drawable() {
     private val amount = strength.coerceIn(0f, 1f)
+    private val transparencyAmount = transparency.coerceIn(0.08f, 0.95f)
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var filter: ColorFilter? = null
 
@@ -32,7 +37,7 @@ class GlassSurfaceDrawable(
         canvas.clipPath(clip)
 
         // Очень лёгкая тонировка оставляет фон видимым через поверхность.
-        val baseA = (12 + 19 * amount).toInt()
+        val baseA = ((1f - transparencyAmount) * 112f + 7f + 12f * amount).toInt().coerceIn(8, 120)
         paint.style = Paint.Style.FILL
         paint.color = Color.WHITE
         paint.shader = LinearGradient(
@@ -50,6 +55,7 @@ class GlassSurfaceDrawable(
         paint.shader = null
 
         // Широкая верхняя засветка: с ростом силы становится заметнее и мягче.
+        if (highlights) {
         val shine = RectF(b.left + borderWidth, b.top + borderWidth, b.right - borderWidth, b.top + b.height() * (0.36f + 0.08f * amount))
         paint.shader = LinearGradient(
             0f, shine.top, 0f, shine.bottom,
@@ -63,8 +69,10 @@ class GlassSurfaceDrawable(
         )
         canvas.drawRoundRect(shine, r * 0.86f, r * 0.86f, paint)
         paint.shader = null
+        }
 
         // Диагональное отражение на стекле.
+        if (reflections) {
         val stripe = Path().apply {
             moveTo(b.left + b.width() * 0.02f, b.top + b.height() * 0.04f)
             lineTo(b.left + b.width() * (0.24f + 0.05f * amount), b.top + b.height() * 0.04f)
@@ -80,8 +88,10 @@ class GlassSurfaceDrawable(
         )
         canvas.drawPath(stripe, paint)
         paint.shader = null
+        }
 
         // Тонкая дуга отражённого света около верхнего края.
+        if (edgeEnabled) {
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = max(0.7f, borderWidth * (0.7f + amount * 0.8f))
         paint.strokeCap = Paint.Cap.ROUND
@@ -99,6 +109,7 @@ class GlassSurfaceDrawable(
             paint.strokeWidth = max(0.5f, borderWidth * 0.45f)
             paint.color = Color.argb((12 + 48 * amount).toInt(), 255, 255, 255)
             canvas.drawRoundRect(inner, max(0f, r - inset), max(0f, r - inset), paint)
+        }
         }
         canvas.restoreToCount(save)
     }

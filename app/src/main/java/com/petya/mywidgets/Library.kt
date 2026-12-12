@@ -16,15 +16,17 @@ object Library {
     const val T_MEMORY = 11
     const val T_CONNECTIVITY = 12
     const val T_FOCUS = 13
+    const val T_MUSIC = 14
+    const val T_INTERNET = 15
 
     // T_APPS оставлен только для совместимости со старыми сохранёнными виджетами.
     // В новой библиотеке запуск приложений является режимом папки, а не отдельной категорией.
     val types = listOf(
         "Батарея", "Часы", "Аналоговые", "Погода", "Календарь", "Фото", "Заметка", "Счётчик дней", "Папки",
-        "Хранилище", "Оперативная память", "Подключение", "Фокус дня"
+        "Хранилище", "Оперативная память", "Подключение", "Фокус дня", "Музыкальный плеер", "Интернет"
     )
     val typeIds = listOf(T_BATTERY, T_CLOCK, T_ANALOG, T_WEATHER, T_CALENDAR, T_PHOTO, T_NOTE, T_DAYS,
-        T_FOLDER, T_STORAGE, T_MEMORY, T_CONNECTIVITY, T_FOCUS)
+        T_FOLDER, T_STORAGE, T_MEMORY, T_CONNECTIVITY, T_FOCUS, T_MUSIC, T_INTERNET)
     const val VARIANTS = 20
 
     private fun t(bg: Long, fg: Long, ac: Long) = Theme(bg.toInt(), fg.toInt(), ac.toInt())
@@ -140,6 +142,24 @@ object Library {
         )
     )
 
+    // Отдельные палитры музыкального плеера и интернета.
+    private val mediaThemes = listOf(
+        listOf(
+            t(0xFF101827,0xFFF8FAFC,0xFF38BDF8), t(0xFF171329,0xFFF5F3FF,0xFFA78BFA),
+            t(0xFFFFF7ED,0xFF292524,0xFFEA580C), t(0xFF111827,0xFFFFFFFF,0xFFEC4899),
+            t(0xFFE0F2FE,0xFF0C4A6E,0xFF0284C7), t(0xFF1F2937,0xFFF9FAFB,0xFF34D399),
+            t(0xFF2E1065,0xFFF5F3FF,0xFFC084FC), t(0xFFFDF2F8,0xFF831843,0xFFDB2777),
+            t(0xFF0F172A,0xFFE2E8F0,0xFF22D3EE), t(0xFFFFFBEB,0xFF422006,0xFFF59E0B)
+        ),
+        listOf(
+            t(0xFF071426,0xFFE0F2FE,0xFF0EA5E9), t(0xFFF0FDFA,0xFF134E4A,0xFF14B8A6),
+            t(0xFF111827,0xFFF9FAFB,0xFF38BDF8), t(0xFF172554,0xFFDBEAFE,0xFF60A5FA),
+            t(0xFF052E16,0xFFDCFCE7,0xFF22C55E), t(0xFFFFF7ED,0xFF7C2D12,0xFFF97316),
+            t(0xFF1E1B4B,0xFFEEF2FF,0xFF818CF8), t(0xFF27272A,0xFFFAFAFA,0xFFA3E635),
+            t(0xFFFDF4FF,0xFF701A75,0xFFD946EF), t(0xFF082F49,0xFFE0F2FE,0xFF38BDF8)
+        )
+    )
+
     // Вторая десятка использует полноценные новые оттеночные схемы.
     private val secondThemes = listOf(
         t(0xFF0B132B,0xFFE0FBFC,0xFF5BC0BE),
@@ -161,6 +181,8 @@ object Library {
             T_MEMORY -> extraThemes[1]
             T_CONNECTIVITY -> extraThemes[2]
             T_FOCUS -> extraThemes[3]
+            T_MUSIC -> mediaThemes[0]
+            T_INTERNET -> mediaThemes[1]
             else -> themes[type.coerceIn(0, themes.lastIndex)]
         }
         return if (index < 10) row[index] else secondThemes[index - 10]
@@ -180,6 +202,8 @@ object Library {
             T_BATTERY -> when (v) { in listOf(2, 3, 10, 13, 16) -> "wide"; 4, 14 -> "tall"; else -> "square" }
             T_CLOCK, T_ANALOG -> if (v in listOf(0, 4, 6, 10, 13, 16)) "wide" else "square"
             T_STORAGE, T_MEMORY, T_CONNECTIVITY, T_FOCUS -> if (v in listOf(3, 4, 6, 10, 12, 14, 17)) "wide" else "square"
+            T_MUSIC -> if (v in listOf(0, 1, 3, 4, 6, 8, 9, 10, 12, 14, 16, 18)) "wide" else "square"
+            T_INTERNET -> if (v in listOf(0, 1, 2, 4, 7, 9, 10, 12, 15, 17, 19)) "wide" else "square"
             else -> "square"
         }
     }

@@ -19,10 +19,15 @@ import kotlin.math.cos
 class Theme(val bg: Int, val fg: Int, val accent: Int)
 
 /** Всё, что нужно рисовальщику одного виджета. */
-class Q(val ctx: Context, val id: Int, val c: Canvas, val w: Float, val h: Float, val t: Theme) {
-    val m = min(w, h)
+class Q(
+    val ctx: Context, val id: Int, val c: Canvas,
+    val w: Float, val h: Float, val t: Theme,
+    val reservedBottom: Float = 0f
+) {
+    val contentH = (h - reservedBottom).coerceAtLeast(1f)
+    val m = min(w, contentH)
     val cx = w / 2f
-    val cy = h / 2f
+    val cy = contentH / 2f
 
     fun clear() = c.drawColor(0, PorterDuff.Mode.CLEAR)
 
