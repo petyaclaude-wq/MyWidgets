@@ -76,7 +76,6 @@ object DrawNote {
                 c.drawPath(p, fillP(alphaOf(0xFF000000.toInt(), 0.12f)))
                 // Загнутый угол занимает нижнюю правую часть карточки — не кладём
                 // последнюю строку заметки под декоративный сгиб.
-                val fold = m * 0.2f
                 val sl = build(text, q.w - 2 * pad, q.h - 2 * pad - fold * 0.75f, size * 1.05f, fg)
                 place(q, sl, pad, pad)
             }
