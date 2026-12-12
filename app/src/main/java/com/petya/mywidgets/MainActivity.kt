@@ -1361,13 +1361,14 @@ class MainActivity : Activity() {
         val preset = Store.preset(this, id)
         // Количество мест и отметка крупных значков берутся из реальной схемы.
         val providerName = AppWidgetManager.getInstance(this).getAppWidgetInfo(id)?.provider?.className.orEmpty()
-        val isWideFolder = providerName == LibraryWidgetFolder24::class.java.name
+        val isWideFolder = providerName == LibraryWidgetFolder24::class.java.name ||
+            providerName == FolderWidget::class.java.name
         val folderW = if (isWideFolder) 240f else 180f
         val folderH = if (isWideFolder) 110f else 120f
         val slotRects = when {
             preset?.type == Library.T_FOLDER -> DrawFolder.layout(preset.variant, folderW, folderH)
             preset?.type == Library.T_APPS -> DrawExtra.appRects(180f, 120f) // старые экземпляры
-            providerName == FolderWidget::class.java.name -> DrawFolder.layout(10, 110f, 240f)
+            providerName == FolderWidget::class.java.name -> DrawFolder.layout(10, 240f, 110f)
             else -> DrawFolder.layout(10, 180f, 120f)
         }
         val maxApps = slotRects.size.coerceAtLeast(1)
@@ -1699,7 +1700,7 @@ class MainActivity : Activity() {
         val mapping = linkedMapOf<Int, Int>()
         val pending = linkedMapOf<String, List<Int>>()
         // Preserve IDs still used by a compatible provider. Legacy backups did not
-        // store provider names; their old folder presets can now be inferred as 2×4
+        // store provider names; their old folder presets can now be inferred as 4×2
         // even though the live widget still belongs to another library-size provider.
         // Do not match across unrelated providers (for example, a reused photo ID).
         val allOldIds = oldGroups.values.flatten().distinct()
