@@ -79,11 +79,17 @@ object DrawFolder {
             4 -> grid(pad, h * 0.28f, w - pad, h * 0.72f, 5, 1, 0.78f)
             5 -> grid(pad, pad, w / 2f, h - pad, 1, 1, 0.9f) + grid(w / 2f, pad, w - pad, h - pad, 2, 2, 0.72f)
             6 -> (0 until 8).map { val p = pol(cx, cy, m * 0.33f, it * 45f); cell(p.x, p.y, m * 0.2f) }
-            7 -> listOf(
-                cell(cx - m * 0.2f, cy - m * 0.2f, m * 0.46f),
-                cell(cx, cy, m * 0.46f),
-                cell(cx + m * 0.2f, cy + m * 0.2f, m * 0.46f)
-            )
+            7 -> {
+                // Диагональная композиция из трёх иконок. Раньше стороны были 0.46m,
+                // а центры отстояли лишь на 0.28m по диагонали — иконки перекрывали
+                // друг друга. Уменьшаем их и раздвигаем, сохраняя общий ритм макета.
+                val side = m * 0.30f
+                listOf(
+                    cell(cx - m * 0.28f, cy - m * 0.28f, side),
+                    cell(cx, cy, side),
+                    cell(cx + m * 0.28f, cy + m * 0.28f, side)
+                )
+            }
             8 -> grid(w * 0.2f, h * 0.2f, w * 0.8f, h * 0.8f, 3, 3, 0.8f)
             else -> {
                 val s = m * 0.27f
