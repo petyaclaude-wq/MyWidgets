@@ -39,7 +39,11 @@ class QrScanActivity : Activity() {
             .setDesiredBarcodeFormats(IntentIntegrator.QR_CODE)
             .setPrompt("Наведите камеру на QR-код")
             .setBeepEnabled(false)
-            .setOrientationLocked(true)
+            // Back camera + unlocked orientation lets ZXing use the device's
+            // actual preview rotation and autofocus behavior across launchers/phones.
+            .setCameraId(0)
+            .setOrientationLocked(false)
+            .setBarcodeImageEnabled(false)
             .setCaptureActivity(QrCaptureActivity::class.java)
             .initiateScan()
     }
