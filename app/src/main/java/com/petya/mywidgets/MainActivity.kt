@@ -614,39 +614,53 @@ class MainActivity : Activity() {
             })
             return
         }
+
         for (id in folders) {
             listBox.addView(
                 row(
-                    "Папка #$id",
-                    listOf<Pair<String, () -> Unit>>(
+                    "Папка",
+                    listOf(
                         "Цвет" to { colorDialog(id) },
                         "Фото" to { bgDialog(id) },
                         "Приложения" to { appsDialog(id) },
                         "Редактор оформления" to { openWidgetAppearanceEditor(id) }
-                    )
+                    ),
+                    previewRenderer = { LibRender.render(this, 0, Library.T_FOLDER, 0, 240, 110) }
                 ),
                 lp(MATCH, WRAP, 10)
             )
         }
+
         for (id in photos) {
             listBox.addView(
                 row(
-                    "Фото и часы #$id",
-                    listOf<Pair<String, () -> Unit>>(
+                    "Фото и часы",
+                    listOf(
                         "Цвет" to { colorDialog(id) },
                         "Фото" to { bgDialog(id) },
                         "Редактор оформления" to { openWidgetAppearanceEditor(id) }
-                    )
+                    ),
+                    previewRenderer = { LibRender.render(this, 0, Library.T_PHOTO, 0, 180, 110) }
                 ),
                 lp(MATCH, WRAP, 10)
             )
         }
+
         for (id in qrWidgets) {
-            listBox.addView(row("QR-сканер #$id", listOf("Открыть" to { startActivity(Intent(this, QrScanActivity::class.java)) })), lp(MATCH, WRAP, 10))
+            listBox.addView(
+                row(
+                    "QR-сканер",
+                    listOf("Открыть" to { startActivity(Intent(this, QrScanActivity::class.java)) }),
+                    iconOverride = "▦"
+                ),
+                lp(MATCH, WRAP, 10)
+            )
         }
+
         for (id in libs) {
-            val pr = Store.preset(this, id)
-            val type = pr?.type ?: 0
+            val preset = Store.preset(this, id)
+            val type = preset?.type ?: Library.T_BATTERY
+            val variant = preset?.variant ?: 0
             val acts = mutableListOf<Pair<String, () -> Unit>>(
                 "Сменить вид" to {
                     libTarget = id
@@ -670,7 +684,22 @@ class MainActivity : Activity() {
                 Library.T_CONNECTIVITY -> "Интернет"
                 else -> Library.types.getOrNull(Library.typeIds.indexOf(type)) ?: "Виджет"
             }
-            listBox.addView(row("$typeName #$id", acts), lp(MATCH, WRAP, 10))
+            val previewSize = when (Library.preferredProfile(type, variant)) {
+                "folder42" -> 240 to 110
+                "wide" -> 180 to 110
+                "tall" -> 110 to 180
+                else -> 150 to 150
+            }
+            listBox.addView(
+                row(
+                    typeName,
+                    acts,
+                    previewRenderer = {
+                        LibRender.render(this, id, type, variant, previewSize.first, previewSize.second)
+                    }
+                ),
+                lp(MATCH, WRAP, 10)
+            )
         }
     }
 
@@ -692,7 +721,12 @@ class MainActivity : Activity() {
         else -> "◇"
     }
 
-    private fun row(title: String, acts: List<Pair<String, () -> Unit>>): LinearLayout {
+    private fun row(
+        title: String,
+        acts: List<Pair<String, () -> Unit>>,
+        previewRenderer: (() -> android.graphics.Bitmap?)? = null,
+        iconOverride: String? = null
+    ): LinearLayout {
         val c = card().apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -703,14 +737,40 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
         }
-        val icon = TextView(this).apply {
-            text = widgetGlyph(title)
-            textSize = 31f
-            gravity = Gravity.CENTER
-            setTextColor(INK)
-            background = shape(alphaOf(TONE, 0.18f), 20, TONE2)
+
+        if (previewRenderer != null) {
+            val frame = FrameLayout(this).apply {
+                background = shape(alphaOf(BG, 0.12f), 12, TONE2)
+                clipToOutline = true
+            }
+            val image = ImageView(this).apply {
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                setPadding(dp(2), dp(2), dp(2), dp(2))
+                contentDescription = "Миниатюра виджета: $title"
+            }
+            frame.addView(image, FrameLayout.LayoutParams(MATCH, MATCH))
+            left.addView(frame, LinearLayout.LayoutParams(dp(96), dp(68)))
+            previewExecutor.execute {
+                val bitmap = try { previewRenderer() } catch (_: Exception) { null }
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed && image.isAttachedToWindow && bitmap != null) {
+                        image.setImageBitmap(bitmap)
+                    } else {
+                        bitmap?.recycle()
+                    }
+                }
+            }
+        } else {
+            val icon = TextView(this).apply {
+                text = iconOverride ?: widgetGlyph(title)
+                textSize = 31f
+                gravity = Gravity.CENTER
+                setTextColor(INK)
+                background = shape(alphaOf(TONE, 0.18f), 20, TONE2)
+            }
+            left.addView(icon, LinearLayout.LayoutParams(dp(64), dp(64)))
         }
-        left.addView(icon, LinearLayout.LayoutParams(dp(64), dp(64)))
+
         left.addView(TextView(this).apply {
             text = title
             textSize = 11f
@@ -733,9 +793,7 @@ class MainActivity : Activity() {
         }
         c.addView(left, LinearLayout.LayoutParams(dp(104), WRAP))
 
-        val right = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-        }
+        val right = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val visibleActions = acts.filterNot { it.first == "Цвет" }
         for ((i, action) in visibleActions.withIndex()) {
             val label = when (action.first) {
@@ -869,7 +927,6 @@ class MainActivity : Activity() {
                     intArrayOf(0xFF8B5CF6.toInt(), 0xFF4F46E5.toInt(), 0xFF0284C7.toInt())
                 ).apply {
                     cornerRadius = dp(24).toFloat()
-                    setStroke(dp(1), 0x88FFFFFF.toInt())
                 }
                 setOnClickListener {
                     if (libTarget != 0) toast("QR-сканер добавляется отдельно, его нельзя назначить вместо обычного виджета")
