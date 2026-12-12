@@ -105,6 +105,7 @@ class ColorPickerView(ctx: Context) : View(ctx) {
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (!isEnabled) return false
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP -> {
                 parent?.requestDisallowInterceptTouchEvent(true)
