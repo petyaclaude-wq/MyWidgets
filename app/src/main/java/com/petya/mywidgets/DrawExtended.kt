@@ -468,7 +468,7 @@ object DrawExtended {
                 c.rrect(q.w*.08f,q.h*.14f,q.w*.30f,q.h*.86f,m*.06f,fillP(a));c.txt(if(kind==2)"◎" else "◉",q.w*.19f,q.cy,textP(0xFFFFFFFF.toInt(),m*.18f,2));c.txt(v0,q.w*.67f,q.h*.46f,textP(fg,m*.20f,1),q.w*.48f);c.txt(d.title,q.w*.67f,q.h*.64f,textP(alphaOf(fg,.65f),m*.065f,2),q.w*.48f)
             }
             11->{ // Две строки данных с круговым индикатором
-                title(q,d.title,q.h*.16f);ring(c,q.w*.25f,q.h*.55f,m*.18f,m*.04f,f,a,fg);c.txt("${(f*100).toInt()}%",q.w*.25f,q.h*.55f,textP(fg,m*.10f,2),q.w*.30f);c.txt(v0,q.w*.70f,q.h*.46f,textP(fg,m*.18f,1),q.w*.48f);c.txt(d.sub,q.w*.70f,q.h*.67f,textP(alphaOf(fg,.62f),m*.06f),q.w*.48f)
+                title(q,d.title,q.h*.16f);ring(c,q.w*.25f,q.h*.55f,m*.18f,m*.04f,f,a,fg);c.txt("${(f*100).toInt()}%",q.w*.25f,q.h*.55f,textP(fg,m*.10f,2),q.w*.30f);c.txt(v0,q.w*.70f,q.h*.46f,textP(fg,m*.12f,1),q.w*.48f);c.txt(d.sub,q.w*.70f,q.h*.67f,textP(alphaOf(fg,.62f),m*.06f),q.w*.48f)
             }
             12->{ // Карточка с тремя цветными столбцами
                 val labels=listOf(d.title,d.status,d.sub);for(i in 0..2){val x=q.w*(.08f+i*.30f);c.rrect(x,q.h*.20f,x+q.w*.24f,q.h*.80f,m*.05f,fillP(alphaOf(if(i==1)a else fg,.09f)));c.drawCircle(x+q.w*.12f,q.h*.38f,m*.045f,fillP(if(i==0)a else alphaOf(fg,.4f)));c.txt(labels[i].take(13),x+q.w*.12f,q.h*.63f,textP(fg,m*.058f,2),q.w*.20f)};c.txt(v0,q.cx,q.h*.91f,textP(a,m*.07f,2),q.w*.72f)
@@ -477,7 +477,7 @@ object DrawExtended {
                 val r=m*.23f;val cy=q.h*.70f;val rect=RectF(q.cx-r,cy-r,q.cx+r,cy+r);c.drawArc(rect,180f,180f,false,strokeP(alphaOf(fg,.12f),m*.045f));c.drawArc(rect,180f,180f*f,false,strokeP(a,m*.045f));c.txt(v0,q.cx,q.h*.38f,textP(fg,m*.18f,2),q.w*.70f);c.txt(d.status,q.cx,q.h*.88f,textP(alphaOf(fg,.65f),m*.065f,2),q.w*.70f)
             }
             14->{ // Вертикальная карточка-список из трёх строк
-                val rows=listOf(d.title to v0,d.status to d.sub,"Загрузка" to "${(f*100).toInt()}%");for(i in rows.indices){val y=q.h*(.28f+i*.23f);c.txt(rows[i].first,q.w*.15f,y,textP(alphaOf(fg,.58f),m*.065f,2,Paint.Align.LEFT),q.w*.32f);c.txt(rows[i].second,q.w*.85f,y,textP(fg,m*.075f,2,Paint.Align.RIGHT),q.w*.32f);c.drawLine(q.w*.14f,y+m*.08f,q.w*.86f,y+m*.08f,strokeP(alphaOf(fg,.14f),m*.006f))}
+                val rows=listOf(d.title to v0,d.status to d.sub,"Загрузка" to "${(f*100).toInt()}%");for(i in rows.indices){val y=q.h*(.28f+i*.23f);c.txt(rows[i].first,q.w*.15f,y,textP(alphaOf(fg,.58f),m*.055f,2,Paint.Align.LEFT),q.w*.32f);c.txt(rows[i].second,q.w*.85f,y,textP(fg,m*.07f,2,Paint.Align.RIGHT),q.w*.32f);c.drawLine(q.w*.14f,y+m*.08f,q.w*.86f,y+m*.08f,strokeP(alphaOf(fg,.14f),m*.006f))}
             }
             15->{ // Плотная матрица из двадцати ячеек
                 c.txt(v0,q.cx,q.h*.27f,textP(fg,m*.22f,1));val n=20;for(i in 0 until n){val x=q.w*.16f+(i%10)*q.w*.075f;val y=q.h*.54f+(i/10)*m*.12f;c.rrect(x,y,x+q.w*.045f,y+m*.065f,m*.012f,fillP(if(i<(f*n).toInt())a else alphaOf(fg,.12f)))};c.txt(d.title,q.cx,q.h*.86f,textP(alphaOf(fg,.65f),m*.07f,2))
