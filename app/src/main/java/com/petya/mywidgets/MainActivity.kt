@@ -1660,7 +1660,7 @@ class MainActivity : Activity() {
         } else emptySet()
         for (oldId in allOldIds) {
             val oldGroup = oldGroups.entries.firstOrNull { oldId in it.value }?.key ?: continue
-            val compatibleIds = currentGroups[oldGroup].orEmpty().toSet().toMutableSet()
+            val compatibleIds = currentGroups[oldGroup]?.toList().orEmpty().toSet().toMutableSet()
             if (manifest == null && oldGroup == "library_folder24") {
                 compatibleIds.addAll(legacyLibraryCurrentIds)
             }
@@ -1670,7 +1670,7 @@ class MainActivity : Activity() {
 
         // Then pair removed IDs with newly created widgets of the same provider type.
         for ((group, oldIds) in oldGroups) {
-            val available = currentGroups[group].orEmpty().filterNot { it in claimedCurrent }.sorted()
+            val available = currentGroups[group]?.toList().orEmpty().filterNot { it in claimedCurrent }.sorted()
             val unmatchedOld = oldIds.filterNot { it in mapping }
             for ((oldId, newId) in unmatchedOld.zip(available)) {
                 mapping[oldId] = newId
