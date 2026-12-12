@@ -108,7 +108,8 @@ object DrawDays {
             7 -> { // полоса прогресса
                 c.txt(title, pad, q.h * 0.15f, textP(fg, m * 0.1f, 2, left))
                 c.txt("$n", pad, q.h * 0.48f, textP(fg, m * 0.32f, 1, left))
-                c.txt(label, pad + m * 0.04f + textP(fg, m * 0.32f, 1).measureText("$n"), q.h * 0.58f, textP(dim, m * 0.09f, 0, left))
+                val labelX = pad + m * 0.04f + textP(fg, m * 0.32f, 1).measureText("$n")
+                c.txt(label, labelX, q.h * 0.58f, textP(dim, m * 0.09f, 0, left), q.w - labelX - pad)
                 val bw = q.w - 2 * pad
                 val bh = m * 0.07f
                 val y = q.h * 0.8f
@@ -130,7 +131,7 @@ object DrawDays {
             }
             else -> { // штамп с датой
                 c.rrect(pad, pad, pad + m * 0.5f, pad + m * 0.17f, m * 0.05f, fillP(acc))
-                c.txt("${target.dayOfMonth} ${MONTHS_GEN[target.monthValue - 1].take(3)} ${target.year}", pad + m * 0.25f, pad + m * 0.085f, textP(white, m * 0.075f, 2))
+                c.txt("${target.dayOfMonth} ${MONTHS_GEN[target.monthValue - 1].take(3)} ${target.year}", pad + m * 0.25f, pad + m * 0.085f, textP(white, m * 0.075f, 2), m * 0.40f)
                 c.txt("$n", pad, q.h * 0.56f, textP(fg, m * 0.34f, 1, left))
                 c.txt("$label $cap", pad, q.h * 0.78f, textP(dim, m * 0.09f, 0, left))
                 c.txt(title, pad, q.h * 0.9f, textP(fg, m * 0.095f, 2, left))
