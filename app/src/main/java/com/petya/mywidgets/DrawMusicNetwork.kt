@@ -278,7 +278,9 @@ object DrawNetwork {
             1 -> { // signal bars and two vertical metric cards
                 txt("СЕТЬ", w * .12f, h * .17f, m * .07f, accent, 3, Paint.Align.LEFT)
                 wifi(w * .50f, h * .38f, m * .24f)
-                barSignal(w * .40f, h * .65f, 1.5f)
+                // Полосы сигнала вынесены вправо от Wi-Fi: прежняя точка была
+                // прямо под дугами, из-за чего индикаторы пересекались.
+                barSignal(w * .76f, h * .69f, 1f)
                 c.rrect(w * .07f, h * .73f, w * .48f, h * .92f, m * .06f, fillP(alphaOf(accent, .16f)))
                 c.rrect(w * .52f, h * .73f, w * .93f, h * .92f, m * .06f, fillP(alphaOf(fg, .08f)))
                 txt("↓ $down", w * .275f, h * .83f, m * .095f, fg, 2)
@@ -345,12 +347,12 @@ object DrawNetwork {
                 txt(data.kind, w * .50f, h * .91f, m * .065f, alphaOf(fg, .62f))
             }
             9 -> { // two giant metric circles
-                ring(c, w * .29f, h * .49f, m * .23f, m * .045f, (data.downloadMbps / 100.0).toFloat().coerceIn(0f, 1f), accent, fg)
-                ring(c, w * .71f, h * .49f, m * .23f, m * .045f, (data.uploadMbps / 100.0).toFloat().coerceIn(0f, 1f), 0xFF22C55E.toInt(), fg)
-                txt(down, w * .29f, h * .47f, m * .16f, fg, 2)
-                txt(up, w * .71f, h * .47f, m * .16f, fg, 2)
-                txt("↓ Мбит/с", w * .29f, h * .78f, m * .065f, alphaOf(fg, .7f))
-                txt("↑ Мбит/с", w * .71f, h * .78f, m * .065f, alphaOf(fg, .7f))
+                ring(c, w * .28f, h * .47f, m * .19f, m * .04f, (data.downloadMbps / 100.0).toFloat().coerceIn(0f, 1f), accent, fg)
+                ring(c, w * .72f, h * .47f, m * .19f, m * .04f, (data.uploadMbps / 100.0).toFloat().coerceIn(0f, 1f), 0xFF22C55E.toInt(), fg)
+                txt(down, w * .28f, h * .46f, m * .15f, fg, 2)
+                txt(up, w * .72f, h * .46f, m * .15f, fg, 2)
+                txt("↓ Мбит/с", w * .28f, h * .75f, m * .065f, alphaOf(fg, .7f))
+                txt("↑ Мбит/с", w * .72f, h * .75f, m * .065f, alphaOf(fg, .7f))
             }
             10 -> { // left icon, right stacked value labels
                 wifi(w * .21f, h * .48f, m * .20f)
