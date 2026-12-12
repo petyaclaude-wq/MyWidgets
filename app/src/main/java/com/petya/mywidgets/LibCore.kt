@@ -116,14 +116,11 @@ fun Canvas.txt(s: String, x: Float, y: Float, p: Paint, requestedMaxWidth: Float
     }
     val fm = paint.fontMetrics
     val centerOffset = -(fm.ascent + fm.descent) / 2f
-    val topOffset = centerOffset + fm.ascent
-    val bottomOffset = centerOffset + fm.descent
-    val minY = 1f - topOffset
-    val maxY = ch - 1f - bottomOffset
-    val safeY = if (minY <= maxY) y.coerceIn(minY, maxY) else ch / 2f
-    // Сохраняем заданную дизайнером точку выравнивания; ширину уже ограничили выше.
-    val safeX = x.coerceIn(margin, cw - margin)
-    drawText(text, safeX, safeY + centerOffset, paint)
+    // Не перемещаем подписи к краям Canvas: каждая композиция задаёт собственные
+    // координаты. Принудительный clamp здесь сдвигал строки относительно иконок,
+    // карточек и соседних подписей, особенно в компактных/широких макетах.
+    // Длинный текст уже ограничен по ширине выше; точка x/y остаётся авторской.
+    drawText(text, x, y + centerOffset, paint)
 }
 
 fun Canvas.rrect(l: Float, t: Float, r: Float, b: Float, rad: Float, p: Paint) {
