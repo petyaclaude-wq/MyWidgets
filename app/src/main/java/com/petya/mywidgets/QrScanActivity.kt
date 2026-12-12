@@ -1,6 +1,8 @@
 package com.petya.mywidgets
 
 import android.app.Activity
+import android.Manifest
+import android.content.pm.PackageManager
 import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -18,7 +20,16 @@ class QrScanActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        launchScanner()
+        if (android.os.Build.VERSION.SDK_INT >= 23 && checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.CAMERA), 7401)
+        } else launchScanner()
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != 7401) return
+        if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) launchScanner()
+        else { Toast.makeText(this, "Для сканирования нужен доступ к камере", Toast.LENGTH_LONG).show(); finish() }
     }
 
     private fun launchScanner() {
