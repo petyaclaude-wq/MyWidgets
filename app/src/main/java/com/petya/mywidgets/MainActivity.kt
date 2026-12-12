@@ -104,6 +104,10 @@ class MainActivity : Activity() {
     private var colorMode = COLOR_MODE_SEPARATE
     private var appWallpaperBitmap: Bitmap? = null
     private val colorModeButtons = mutableListOf<Button>()
+    private var wallpaperPickerView: ColorPickerView? = null
+    private var buttonPickerView: ColorPickerView? = null
+    private var wallpaperResetButton: Button? = null
+    private var buttonResetButton: Button? = null
     private var glassOn = false
     private var glassPct = 50
     private var glassTransparency = 68
@@ -227,6 +231,7 @@ class MainActivity : Activity() {
         selectTab(0)
         tintControls()
         refreshColorModeButtons()
+        refreshColorPickers()
     }
 
     override fun onResume() {
@@ -363,6 +368,7 @@ class MainActivity : Activity() {
         selectTab(currentTab)
         tintControls()
         refreshColorModeButtons()
+        refreshColorPickers()
     }
 
     private fun restyle(v: View, oi: Int, os: Int) {
@@ -385,6 +391,21 @@ class MainActivity : Activity() {
             val selected = modes.getOrNull(index) == colorMode
             styleBtn(button, if (selected) TONE else 0x00000000, TONE2, 14)
         }
+    }
+
+    private fun refreshColorPickers() {
+        val wallpaperEnabled = colorMode != COLOR_MODE_BUTTONS
+        val buttonsEnabled = colorMode != COLOR_MODE_WALLPAPER
+        wallpaperPickerView?.apply {
+            isEnabled = wallpaperEnabled
+            alpha = if (wallpaperEnabled) 1f else 0.42f
+        }
+        wallpaperResetButton?.isEnabled = wallpaperEnabled
+        buttonPickerView?.apply {
+            isEnabled = buttonsEnabled
+            alpha = if (buttonsEnabled) 1f else 0.42f
+        }
+        buttonResetButton?.isEnabled = buttonsEnabled
     }
 
     private fun tintControls() {
@@ -493,35 +514,41 @@ class MainActivity : Activity() {
 
         p.addView(label("Цвет обоев"))
         val wallpaperPicker = ColorPickerView(this).apply { selectedColor = wallpaperColor }
+        wallpaperPickerView = wallpaperPicker
         wallpaperPicker.onPick = { color ->
             wallpaperColor = color or 0xFF000000.toInt()
             Store.setNum(this, "ui_wallpaper_color", wallpaperColor)
             applyTheme()
         }
         p.addView(wallpaperPicker, LinearLayout.LayoutParams(MATCH, dp(160)))
-        p.addView(btn("Сбросить цвет обоев") {
+        val wallpaperReset = btn("Сбросить цвет обоев") {
             wallpaperColor = DEF_WALLPAPER
             Store.setNum(this, "ui_wallpaper_color", wallpaperColor)
             wallpaperPicker.selectedColor = wallpaperColor
             applyTheme()
-        }, lp(MATCH, WRAP, 6))
+        }
+        wallpaperResetButton = wallpaperReset
+        p.addView(wallpaperReset, lp(MATCH, WRAP, 6))
 
         p.addView(btn("Выбрать свои обои") { appWallpaperDialog() }, lp(MATCH, WRAP, 8))
 
         p.addView(label("Цвет кнопок"))
         val buttonPicker = ColorPickerView(this).apply { selectedColor = uiColor }
+        buttonPickerView = buttonPicker
         buttonPicker.onPick = { color ->
             uiColor = color or 0xFF000000.toInt()
             Store.setNum(this, "ui_color", uiColor)
             applyTheme()
         }
         p.addView(buttonPicker, LinearLayout.LayoutParams(MATCH, dp(160)))
-        p.addView(btn("Сбросить цвет кнопок") {
+        val buttonReset = btn("Сбросить цвет кнопок") {
             uiColor = DEF_UI
             Store.setNum(this, "ui_color", uiColor)
             buttonPicker.selectedColor = uiColor
             applyTheme()
-        }, lp(MATCH, WRAP, 6))
+        }
+        buttonResetButton = buttonReset
+        p.addView(buttonReset, lp(MATCH, WRAP, 6))
 
         val sw = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
