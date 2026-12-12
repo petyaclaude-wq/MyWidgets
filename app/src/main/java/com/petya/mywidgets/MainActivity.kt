@@ -346,8 +346,8 @@ class MainActivity : Activity() {
         val os = SUB
         computeTheme()
         updateSystemBars()
-        backdrop.set(BG, glassOn, glassPct / 100f, glassBlur.toFloat())
         backdrop.setWallpaper(appWallpaperBitmap)
+        backdrop.set(BG, glassOn, glassPct / 100f, glassBlur.toFloat())
         restyle(rootView, oi, os)
         styleChips()
         selectTab(currentTab)
@@ -1597,7 +1597,6 @@ class MainActivity : Activity() {
                     startActivityForResult(intent, 4)
                 } else {
                     appWallpaperFile().delete()
-                    appWallpaperBitmap?.recycle()
                     appWallpaperBitmap = null
                     applyTheme()
                     toast("Изображение убрано")
