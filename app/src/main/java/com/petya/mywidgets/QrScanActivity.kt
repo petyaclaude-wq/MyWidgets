@@ -169,7 +169,7 @@ class QrScanActivity : ComponentActivity() {
                         imageProxy.close()
                     }
             }
-        }
+        )
 
         cameraController = controller
         try {
