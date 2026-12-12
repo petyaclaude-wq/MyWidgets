@@ -61,50 +61,17 @@ fun textP(color: Int, size: Float, weight: Int = 0, align: Paint.Align = Paint.A
         }
     }
 
-/** Текст, вертикально центрированный по y; координаты задаются макетом и не сдвигаются автоматически. */
+/** Текст рисуется ровно в заданных координатах и размере.
+ * Размер и переносы задаёт конкретный макет; общий рендерер ничего не ужимает и не обрезает.
+ */
+@Suppress("UNUSED_PARAMETER")
 fun Canvas.txt(s: String, x: Float, y: Float, p: Paint, requestedMaxWidth: Float? = null) {
     if (s.isEmpty()) return
     val paint = Paint(p)
-    val cw = width.toFloat().coerceAtLeast(1f)
-    val margin = cw * 0.035f
-    val hardMaxWidth = (cw - margin * 2f).coerceAtLeast(1f)
-    val automaticMaxWidth = when (paint.textAlign) {
-        Paint.Align.LEFT -> cw - x - margin
-        Paint.Align.RIGHT -> x - margin
-        else -> {
-            // Для центрированного текста учитываем реальное свободное место с обеих сторон.
-            // Это не даёт длинной подписи, поставленной у края, уйти за границу виджета.
-            2f * minOf(x - margin, cw - x - margin)
-        }
-    }
-    // Явно заданная ширина — это граница своей колонки/карточки. Не расширяем
-    // её до 8% Canvas: такое расширение сталкивало подписи с соседними иконками
-    // и текстом в узких макетах (особенно wide/tall).
-    val maxWidth = if (requestedMaxWidth != null) {
-        requestedMaxWidth.coerceIn(1f, hardMaxWidth)
-    } else {
-        automaticMaxWidth.coerceIn(minOf(cw * 0.08f, hardMaxWidth), hardMaxWidth)
-    }
-    var text = s
-    val originalSize = paint.textSize
-    var measured = paint.measureText(text)
-    if (measured > maxWidth && measured > 0f) {
-        paint.textSize = (originalSize * (maxWidth / measured)).coerceAtLeast(1f)
-        measured = paint.measureText(text)
-        while (measured > maxWidth && text.length > 1) {
-            text = text.dropLast(if (text.length > 2) 2 else 1) + "…"
-            measured = paint.measureText(text)
-        }
-        // Даже один символ не должен выйти за выделенную область.
-        if (measured > maxWidth && measured > 0f) {
-            paint.textSize = (paint.textSize * maxWidth / measured).coerceAtLeast(1f)
-        }
-    }
     val fm = paint.fontMetrics
     val centerOffset = -(fm.ascent + fm.descent) / 2f
-    drawText(text, x, y + centerOffset, paint)
+    drawText(s, x, y + centerOffset, paint)
 }
-
 fun Canvas.rrect(l: Float, t: Float, r: Float, b: Float, rad: Float, p: Paint) {
     drawRoundRect(RectF(l, t, r, b), rad, rad, p)
 }
