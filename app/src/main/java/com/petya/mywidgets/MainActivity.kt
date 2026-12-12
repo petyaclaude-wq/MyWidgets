@@ -661,8 +661,8 @@ class MainActivity : Activity() {
         }
         box.addView(title("Библиотека"))
         box.addView(TextView(this).apply {
-            text = "${Library.types.size * Library.VARIANTS} разных дизайнов: " +
-                "${Library.types.size} типов по ${Library.VARIANTS} видов"
+            text = "${(Library.types.size - 1) * Library.VARIANTS + 1} вариантов: " +
+                "${Library.types.size - 1} типов виджетов по ${Library.VARIANTS} видов и отдельный QR-сканер"
             textSize = 13f
             setTextColor(SUB)
             setPadding(0, dp(4), 0, dp(6))
@@ -703,7 +703,10 @@ class MainActivity : Activity() {
     }
 
     private fun updateBanner() {
-        if (libTarget == 0) {
+        if (libType == Library.T_QR) {
+            bannerText.text = "Отдельный квадратный QR-сканер. Нажми на карточку ниже, чтобы добавить его на рабочий стол."
+            bannerCancel.visibility = View.GONE
+        } else if (libTarget == 0) {
             bannerText.text = "Нажми на понравившийся вид, и виджет появится на рабочем столе " +
                 "(лаунчер попросит подтвердить). Цвет потом меняется кнопкой «Цвет»."
             bannerCancel.visibility = View.GONE
@@ -718,6 +721,37 @@ class MainActivity : Activity() {
         gridBox.removeAllViews()
         val gap = dp(10)
         val tw = (resources.displayMetrics.widthPixels - dp(40) - gap) / 2
+        if (libType == Library.T_QR) {
+            val tile = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                background = GradientDrawable(
+                    GradientDrawable.Orientation.TL_BR,
+                    intArrayOf(0xFF8B5CF6.toInt(), 0xFF4F46E5.toInt(), 0xFF0284C7.toInt())
+                ).apply {
+                    cornerRadius = dp(24).toFloat()
+                    setStroke(dp(1), 0x88FFFFFF.toInt())
+                }
+                setOnClickListener {
+                    if (libTarget != 0) toast("QR-сканер добавляется отдельно, его нельзя назначить вместо обычного виджета")
+                    else pinQrWidget()
+                }
+                addView(ImageView(this@MainActivity).apply {
+                    setImageResource(R.drawable.ic_qr_widget)
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+                    contentDescription = "QR-сканер"
+                }, LinearLayout.LayoutParams(dp(76), dp(76)))
+                addView(TextView(this@MainActivity).apply {
+                    text = "QR-сканер"
+                    textSize = 14f
+                    setTextColor(Color.WHITE)
+                    typeface = Typeface.DEFAULT_BOLD
+                    setPadding(0, dp(8), 0, 0)
+                })
+            }
+            gridBox.addView(tile, LinearLayout.LayoutParams(tw, tw))
+            return
+        }
         var v = 0
         while (v < Library.VARIANTS) {
             val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -728,8 +762,8 @@ class MainActivity : Activity() {
                 // что и Bitmap из LibRender. Раньше tall-картинка была 110×180,
                 // а её контейнер — tw×1.34tw: FIT_CENTER сжимал её по ширине,
                 // из-за чего вертикальные макеты выглядели уже и имели ложные поля.
-                val previewW = when (profile) { "wide" -> 180; "tall", "folder24" -> 110; else -> 150 }
-                val previewH = when (profile) { "wide" -> 110; "tall" -> 180; "folder24" -> 240; else -> 150 }
+                val previewW = when (profile) { "folder42" -> 240; "wide" -> 180; "tall" -> 110; else -> 150 }
+                val previewH = when (profile) { "folder42" -> 110; "wide" -> 110; "tall" -> 180; else -> 150 }
                 val previewHeight = (tw * previewH.toFloat() / previewW.toFloat()).toInt()
                 val iv = ImageView(this).apply {
                     scaleType = ImageView.ScaleType.FIT_CENTER
@@ -771,7 +805,7 @@ class MainActivity : Activity() {
         val provider = when (Library.preferredProfile(type, variant)) {
             "wide" -> LibraryWidgetWide::class.java
             "tall" -> LibraryWidgetTall::class.java
-            "folder24" -> LibraryWidgetFolder24::class.java
+            "folder42" -> LibraryWidgetFolder24::class.java
             "large" -> LibraryWidgetLarge::class.java
             else -> LibraryWidget::class.java
         }
@@ -779,7 +813,7 @@ class MainActivity : Activity() {
             LibraryWidgetWide::class.java -> "3×2"
             LibraryWidgetLarge::class.java -> "4×4"
             LibraryWidgetTall::class.java -> "2×3"
-            LibraryWidgetFolder24::class.java -> "2×4"
+            LibraryWidgetFolder24::class.java -> "4×2"
             else -> "2×2"
         }
         val mgr = AppWidgetManager.getInstance(this)
@@ -1330,8 +1364,8 @@ class MainActivity : Activity() {
         // Количество мест и отметка крупных значков берутся из реальной схемы.
         val providerName = AppWidgetManager.getInstance(this).getAppWidgetInfo(id)?.provider?.className.orEmpty()
         val isPortraitFolder = providerName == LibraryWidgetFolder24::class.java.name
-        val folderW = if (isPortraitFolder) 110f else 180f
-        val folderH = if (isPortraitFolder) 240f else 120f
+        val folderW = if (isPortraitFolder) 240f else 180f
+        val folderH = if (isPortraitFolder) 110f else 120f
         val slotRects = when {
             preset?.type == Library.T_FOLDER -> DrawFolder.layout(preset.variant, folderW, folderH)
             preset?.type == Library.T_APPS -> DrawExtra.appRects(180f, 120f) // старые экземпляры
