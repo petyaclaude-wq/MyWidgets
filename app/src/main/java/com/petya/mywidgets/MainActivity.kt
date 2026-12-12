@@ -91,9 +91,19 @@ class MainActivity : Activity() {
     private val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
     private val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
 
-    // тема оформления считается из одного цвета
+    // Цвет кнопок и цвет обоев хранятся отдельно. Режим связи:
+    // -1 — цвет обоев задаёт оба цвета; 0 — цвета независимы;
+    // 1 — цвет кнопок задаёт оба цвета.
     private val DEF_UI = 0xFFFACC15.toInt()
+    private val DEF_WALLPAPER = 0xFFFEFCE8.toInt()
+    private val COLOR_MODE_WALLPAPER = -1
+    private val COLOR_MODE_SEPARATE = 0
+    private val COLOR_MODE_BUTTONS = 1
     private var uiColor = 0xFFFACC15.toInt()
+    private var wallpaperColor = DEF_WALLPAPER
+    private var colorMode = COLOR_MODE_SEPARATE
+    private var appWallpaperBitmap: Bitmap? = null
+    private val colorModeButtons = mutableListOf<Button>()
     private var glassOn = false
     private var glassPct = 50
     private var glassTransparency = 68
@@ -109,6 +119,14 @@ class MainActivity : Activity() {
 
     private fun loadTheme() {
         uiColor = Store.num(this, "ui_color", DEF_UI)
+        val legacyHsv = FloatArray(3)
+        Color.colorToHSV(uiColor, legacyHsv)
+        val legacyWallpaper = Color.HSVToColor(
+            floatArrayOf(legacyHsv[0], legacyHsv[1] * 0.08f, legacyHsv[2])
+        )
+        wallpaperColor = Store.num(this, "ui_wallpaper_color", legacyWallpaper)
+        colorMode = Store.num(this, "ui_color_mode", COLOR_MODE_SEPARATE)
+            .coerceIn(COLOR_MODE_WALLPAPER, COLOR_MODE_BUTTONS)
         glassOn = Store.num(this, "ui_glass_on", 0) == 1
         glassPct = Store.num(this, "ui_glass", 50)
         glassTransparency = Store.num(this, "ui_glass_transparency", 68)
@@ -120,15 +138,16 @@ class MainActivity : Activity() {
     }
 
     private fun computeTheme() {
+        val effectiveWallpaper = if (colorMode == COLOR_MODE_BUTTONS) uiColor else wallpaperColor
+        val effectiveButtons = if (colorMode == COLOR_MODE_WALLPAPER) wallpaperColor else uiColor
+        BG = effectiveWallpaper
+
         val hsv = FloatArray(3)
-        Color.colorToHSV(uiColor, hsv)
+        Color.colorToHSV(effectiveButtons, hsv)
         val hue = hsv[0]
         val saturation = hsv[1]
         val brightness = hsv[2]
 
-        // Keep the selected brightness. Black must remain black instead of
-        // becoming a white surface when its saturation is zero.
-        BG = Color.HSVToColor(floatArrayOf(hue, saturation * 0.08f, brightness))
         TONE = Color.HSVToColor(floatArrayOf(
             hue, saturation * 0.65f, (0.18f + brightness * 0.78f).coerceIn(0.18f, 1f)
         ))
@@ -199,7 +218,9 @@ class MainActivity : Activity() {
 
         rootView.addView(col, FrameLayout.LayoutParams(MATCH, MATCH))
         setContentView(rootView)
-        backdrop.set(uiColor, glassOn, glassPct / 100f, glassBlur.toFloat())
+        appWallpaperBitmap = loadAppWallpaper()
+        backdrop.setWallpaper(appWallpaperBitmap)
+        backdrop.set(BG, glassOn, glassPct / 100f, glassBlur.toFloat())
         selectTab(0)
         tintControls()
     }
@@ -325,11 +346,13 @@ class MainActivity : Activity() {
         val os = SUB
         computeTheme()
         updateSystemBars()
-        backdrop.set(uiColor, glassOn, glassPct / 100f, glassBlur.toFloat())
+        backdrop.set(BG, glassOn, glassPct / 100f, glassBlur.toFloat())
+        backdrop.setWallpaper(appWallpaperBitmap)
         restyle(rootView, oi, os)
         styleChips()
         selectTab(currentTab)
         tintControls()
+        refreshColorModeButtons()
     }
 
     private fun restyle(v: View, oi: Int, os: Int) {
@@ -344,6 +367,15 @@ class MainActivity : Activity() {
         if (tg == "card") v.background = cardDrawable()
         if (tg == "bar") v.background = cardDrawable(30)
         if (v is ViewGroup) for (i in 0 until v.childCount) restyle(v.getChildAt(i), oi, os)
+    }
+
+    private fun refreshColorModeButtons() {
+        val modes = listOf(COLOR_MODE_WALLPAPER, COLOR_MODE_SEPARATE, COLOR_MODE_BUTTONS)
+        for ((index, button) in colorModeButtons.withIndex()) {
+            val selected = modes.getOrNull(index) == colorMode
+            styleBtn(button, if (selected) TONE else 0x00000000, TONE2, 14)
+            button.setTextColor(INK)
+        }
     }
 
     private fun tintControls() {
@@ -412,19 +444,75 @@ class MainActivity : Activity() {
         val p = card()
         p.visibility = View.GONE
 
-        p.addView(label("Цвет приложения"))
-        val picker = ColorPickerView(this).apply { selectedColor = uiColor }
-        picker.onPick = { c ->
-            uiColor = c or 0xFF000000.toInt()
+        p.addView(label("Цвет обоев и кнопок"))
+        p.addView(TextView(this).apply {
+            text = "Связь цветов"
+            textSize = 13f
+            setTextColor(SUB)
+            setPadding(dp(2), dp(6), 0, dp(4))
+        })
+
+        val modeRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        colorModeButtons.clear()
+        val modeEntries = listOf(
+            COLOR_MODE_WALLPAPER to "Обои → всё",
+            COLOR_MODE_SEPARATE to "Раздельно",
+            COLOR_MODE_BUTTONS to "Кнопки → всё"
+        )
+        for ((mode, caption) in modeEntries) {
+            val modeButton = Button(this).apply {
+                text = caption
+                textSize = 10.5f
+                minWidth = 0
+                minimumWidth = 0
+                setPadding(dp(3), 0, dp(3), 0)
+                setOnClickListener {
+                    colorMode = mode
+                    Store.setNum(this@MainActivity, "ui_color_mode", colorMode)
+                    applyTheme()
+                }
+            }
+            colorModeButtons.add(modeButton)
+            modeRow.addView(modeButton, LinearLayout.LayoutParams(0, dp(42), 1f).apply {
+                if (mode != COLOR_MODE_WALLPAPER) leftMargin = dp(4)
+            })
+        }
+        p.addView(modeRow, lp(MATCH, WRAP, 2))
+
+        p.addView(label("Цвет обоев"))
+        val wallpaperPicker = ColorPickerView(this).apply { selectedColor = wallpaperColor }
+        wallpaperPicker.onPick = { color ->
+            wallpaperColor = color or 0xFF000000.toInt()
+            Store.setNum(this, "ui_wallpaper_color", wallpaperColor)
+            applyTheme()
+        }
+        p.addView(wallpaperPicker, LinearLayout.LayoutParams(MATCH, dp(160)))
+        p.addView(btn("Сбросить цвет обоев") {
+            wallpaperColor = DEF_WALLPAPER
+            Store.setNum(this, "ui_wallpaper_color", wallpaperColor)
+            wallpaperPicker.selectedColor = wallpaperColor
+            applyTheme()
+        }, lp(MATCH, WRAP, 6))
+
+        p.addView(btn("Выбрать свои обои") { appWallpaperDialog() }, lp(MATCH, WRAP, 8))
+
+        p.addView(label("Цвет кнопок"))
+        val buttonPicker = ColorPickerView(this).apply { selectedColor = uiColor }
+        buttonPicker.onPick = { color ->
+            uiColor = color or 0xFF000000.toInt()
             Store.setNum(this, "ui_color", uiColor)
             applyTheme()
         }
-        p.addView(picker, LinearLayout.LayoutParams(MATCH, dp(160)))
-        p.addView(btn("Вернуть жёлтый") {
+        p.addView(buttonPicker, LinearLayout.LayoutParams(MATCH, dp(160)))
+        p.addView(btn("Сбросить цвет кнопок") {
             uiColor = DEF_UI
             Store.setNum(this, "ui_color", uiColor)
+            buttonPicker.selectedColor = uiColor
             applyTheme()
-        }, lp(MATCH, WRAP, 8))
+        }, lp(MATCH, WRAP, 6))
 
         val sw = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1052,7 +1140,7 @@ class MainActivity : Activity() {
                 dp(20).toFloat(), 0xFF9AC8FF.toInt(), glassPct / 100f, dp(1).toFloat(),
                 glassTransparency / 100f, glassHighlights, glassReflections, glassEdge
             )
-            backdrop.set(uiColor, glassOn, glassPct / 100f, glassBlur.toFloat())
+            backdrop.set(BG, glassOn, glassPct / 100f, glassBlur.toFloat())
         }
         fun slider(name: String, current: Int, maxValue: Int, suffix: String, onChange: (Int) -> Unit) {
             val row = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -1488,6 +1576,36 @@ class MainActivity : Activity() {
 
     // ---------- Фото виджета ----------
 
+    private fun appWallpaperFile(): File =
+        File(File(filesDir, "theme").apply { mkdirs() }, "app_wallpaper.jpg")
+
+    private fun loadAppWallpaper(): Bitmap? = try {
+        appWallpaperFile().takeIf { it.isFile }?.let { BitmapFactory.decodeFile(it.absolutePath) }
+    } catch (_: Exception) {
+        null
+    }
+
+    private fun appWallpaperDialog() {
+        AlertDialog.Builder(this)
+            .setTitle("Обои приложения")
+            .setItems(arrayOf("Выбрать изображение", "Убрать изображение")) { _, which ->
+                if (which == 0) {
+                    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                        type = "image/*"
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                    }
+                    startActivityForResult(intent, 4)
+                } else {
+                    appWallpaperFile().delete()
+                    appWallpaperBitmap?.recycle()
+                    appWallpaperBitmap = null
+                    applyTheme()
+                    toast("Изображение убрано")
+                }
+            }
+            .show()
+    }
+
     private fun bgDialog(id: Int) {
         AlertDialog.Builder(this)
             .setTitle("Фото виджета")
@@ -1512,6 +1630,27 @@ class MainActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == REQUEST_BACKUP_EXPORT || requestCode == REQUEST_BACKUP_IMPORT) {
             handleBackupResult(requestCode, resultCode, data)
+            return
+        }
+        if (requestCode == 4) {
+            if (resultCode != RESULT_OK || data?.data == null) return
+            val uri = data.data!!
+            Thread {
+                try {
+                    val bitmap = loadScaled(uri, 1600)
+                        ?: throw IllegalStateException("Не удалось открыть выбранное изображение")
+                    appWallpaperFile().outputStream().use {
+                        bitmap.compress(Bitmap.CompressFormat.JPEG, 92, it)
+                    }
+                    runOnUiThread {
+                        appWallpaperBitmap = bitmap
+                        applyTheme()
+                        toast("Обои установлены")
+                    }
+                } catch (e: Exception) {
+                    runOnUiThread { toast("Не удалось установить обои: ${e.message ?: "ошибка"}") }
+                }
+            }.start()
             return
         }
         if (requestCode != 3 || resultCode != RESULT_OK || data == null) return
@@ -1815,7 +1954,7 @@ class MainActivity : Activity() {
             zip.putNextEntry(ZipEntry("preferences.json"))
             zip.write(json.toString().toByteArray(Charsets.UTF_8))
             zip.closeEntry()
-            for (folder in listOf("photos", "bg")) {
+            for (folder in listOf("photos", "bg", "theme")) {
                 val dir = File(filesDir, folder)
                 dir.listFiles()?.filter { it.isFile }?.sortedBy { it.name }?.forEach { file ->
                     zip.putNextEntry(ZipEntry("$folder/${file.name}"))
@@ -1986,7 +2125,7 @@ class MainActivity : Activity() {
                 }
                 val bytes = out.toByteArray()
                 val name = entry.name
-                val isAllowedAsset = (name.startsWith("photos/") || name.startsWith("bg/")) &&
+                val isAllowedAsset = (name.startsWith("photos/") || name.startsWith("bg/") || name.startsWith("theme/")) &&
                     name.count { it == '/' } == 1 && name.substringAfter('/').isNotBlank() &&
                     name.substringAfter('/') != "." && name.substringAfter('/') != ".."
                 if (name == "preferences.json" || name == "backup_manifest.json" || isAllowedAsset) {
@@ -2000,7 +2139,7 @@ class MainActivity : Activity() {
             ?: throw IllegalArgumentException("В архиве нет файла настроек")
         val saved = try { JSONObject(String(prefsBytes, Charsets.UTF_8)) }
             catch (_: Exception) { throw IllegalArgumentException("Файл настроек повреждён") }
-        val hasAssets = entries.keys.any { it.startsWith("photos/") || it.startsWith("bg/") }
+        val hasAssets = entries.keys.any { it.startsWith("photos/") || it.startsWith("bg/") || it.startsWith("theme/") }
         if (saved.length() == 0 && !hasAssets) {
             throw IllegalArgumentException("Резервная копия пустая: в ней нет настроек и файлов")
         }
@@ -2048,7 +2187,7 @@ class MainActivity : Activity() {
 
         // Восстанавливаем папки целиком, иначе старые изображения, отсутствовавшие
         // в копии, продолжали бы отображаться после импорта.
-        for (folder in listOf("photos", "bg")) {
+        for (folder in listOf("photos", "bg", "theme")) {
             val dir = File(filesDir, folder)
             dir.listFiles()?.forEach { file -> if (file.isFile) file.delete() }
             dir.mkdirs()
@@ -2057,7 +2196,7 @@ class MainActivity : Activity() {
         var assetCount = 0
         for ((path, bytes) in entries) {
             val parts = path.split('/')
-            if (parts.size != 2 || parts[0] !in listOf("photos", "bg")) continue
+            if (parts.size != 2 || parts[0] !in listOf("photos", "bg", "theme")) continue
             var fileName = parts[1]
             if (fileName.contains('\\') || fileName == "." || fileName == "..") continue
             if (parts[0] == "bg") {
