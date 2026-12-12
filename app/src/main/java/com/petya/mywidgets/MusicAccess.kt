@@ -83,7 +83,7 @@ object MusicSessions {
         return MusicSnapshot(
             title = title,
             artist = artist,
-            album = meta?.getString(MediaMetadata.METADATA_KEY_ALBUM)?.orEmpty(),
+            album = meta?.getString(MediaMetadata.METADATA_KEY_ALBUM) ?: "",
             playing = state?.state == android.media.session.PlaybackState.STATE_PLAYING,
             duration = meta?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L,
             position = (state?.position ?: 0L).coerceAtLeast(0L),
