@@ -74,7 +74,10 @@ object DrawNote {
                 p.lineTo(q.w - fold, q.h - fold)
                 p.close()
                 c.drawPath(p, fillP(alphaOf(0xFF000000.toInt(), 0.12f)))
-                val sl = build(text, q.w - 2 * pad, q.h - 2 * pad, size * 1.05f, fg)
+                // Загнутый угол занимает нижнюю правую часть карточки — не кладём
+                // последнюю строку заметки под декоративный сгиб.
+                val fold = m * 0.2f
+                val sl = build(text, q.w - 2 * pad, q.h - 2 * pad - fold * 0.75f, size * 1.05f, fg)
                 place(q, sl, pad, pad)
             }
             3 -> { // тёмная карточка с заголовком
@@ -98,9 +101,10 @@ object DrawNote {
                 place(q, sl, pad * 2.6f, pad)
             }
             5 -> { // каточка с красной линией
-                val sl = build(text, q.w - 2 * pad, q.h - 2 * pad - m * 0.14f, size, fg)
+                val sl = build(text, q.w - 2 * pad, q.h - 2 * pad - m * 0.22f, size, fg)
                 val lh = (sl.getLineBottom(0) - sl.getLineTop(0)).toFloat()
                 c.drawLine(0f, pad + m * 0.1f, q.w, pad + m * 0.1f, strokeP(0xFFEF4444.toInt(), m * 0.01f))
+                // Первая строка начинается ниже красной разделительной линии.
                 var ly = pad + m * 0.1f + lh
                 val lp = strokeP(alphaOf(0xFF3B82F6.toInt(), 0.3f), m * 0.006f)
                 while (ly < q.h - pad * 0.5f) { c.drawLine(0f, ly, q.w, ly, lp); ly += lh }
@@ -144,9 +148,11 @@ object DrawNote {
                 c.restore()
             }
             else -> { // цитата с кавычкой
-                c.txt("\u201C", pad * 1.4f, q.h * 0.3f, textP(alphaOf(acc, 0.5f), m * 0.7f, 3, Paint.Align.LEFT))
-                val sl = build(text, q.w - 2 * pad, q.h - 2 * pad - m * 0.15f, size, fg, Layout.Alignment.ALIGN_CENTER, true)
-                place(q, sl, pad, q.h * 0.3f)
+                // Кавычка вынесена в отдельную верхнюю строку. Раньше она была
+                // огромной и рисовалась поверх первой строки самой заметки.
+                c.txt("\u201C", pad * 1.4f, q.h * 0.22f, textP(alphaOf(acc, 0.5f), m * 0.22f, 3, Paint.Align.LEFT))
+                val sl = build(text, q.w - 2 * pad, q.h * 0.54f, size, fg, Layout.Alignment.ALIGN_CENTER, true)
+                place(q, sl, pad, q.h * 0.38f)
             }
         }
     }
