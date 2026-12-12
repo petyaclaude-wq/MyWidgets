@@ -52,6 +52,7 @@ object Store {
     fun colorOf(c: Context, id: Int, def: Int): Int = p(c).getInt("color_$id", def)
     fun setColor(c: Context, id: Int, color: Int) = p(c).edit().putInt("color_$id", color).apply()
     fun clearColor(c: Context, id: Int) = p(c).edit().remove("color_$id").apply()
+    fun removeKey(c: Context, key: String) = p(c).edit().remove(key).apply()
 
     fun apps(c: Context, id: Int): List<String> =
         (p(c).getString("apps_$id", "") ?: "").split(",").filter { it.isNotBlank() }
