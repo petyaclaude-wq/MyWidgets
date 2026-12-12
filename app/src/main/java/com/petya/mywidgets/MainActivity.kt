@@ -453,7 +453,6 @@ class MainActivity : Activity() {
         p.addView(label("Виджеты и приложение"))
         p.addView(btn("Конструктор Liquid Glass") { showGlassConstructor() })
         p.addView(btn("Подключить музыкальный плеер") { MusicSessions.requestAccess(this) }, lp(MATCH, WRAP, 8))
-        p.addView(btn("Добавить QR-сканер 1×1") { pinQrWidget() }, lp(MATCH, WRAP, 8))
         p.addView(btn("Цвет всех виджетов сразу") { allColorDialog() }, lp(MATCH, WRAP, 8))
         p.addView(btn("Обновить приложение") { checkUpdate() }, lp(MATCH, WRAP, 8))
         p.addView(btn("Создать резервную копию") { createBackupPicker() }, lp(MATCH, WRAP, 8))
@@ -521,10 +520,9 @@ class MainActivity : Activity() {
         listBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         box.addView(listBox)
 
-        box.addView(btn("Добавить QR-сканер 1×1") { pinQrWidget() }, lp(MATCH, WRAP, 12))
         box.addView(TextView(this).apply {
             text = "Добавить остальные виджеты: долгий тап по рабочему столу → Виджеты → My Widgets. " +
-                "Выбери дизайн во вкладке «Библиотека» — подходящий размер виджета назначится автоматически. QR-сканер занимает одну клетку и открывает камеру по нажатию."
+                "Выбери дизайн во вкладке «Библиотека» — подходящий размер виджета назначится автоматически. QR-сканер добавляется там же: «Библиотека» → «Сканер QR»."
             textSize = 12f
             setTextColor(SUB)
             setPadding(dp(4), dp(14), dp(4), 0)
