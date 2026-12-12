@@ -148,12 +148,15 @@ class MainActivity : Activity() {
         val saturation = hsv[1]
         val brightness = hsv[2]
 
-        TONE = Color.HSVToColor(floatArrayOf(
-            hue, saturation * 0.65f, (0.18f + brightness * 0.78f).coerceIn(0.18f, 1f)
-        ))
-        TONE2 = Color.HSVToColor(floatArrayOf(
-            hue, saturation * 0.55f, (0.12f + brightness * 0.65f).coerceIn(0.12f, 0.90f)
-        ))
+        // Кнопки используют выбранный оттенок напрямую: чистый чёрный
+        // и остальные тёмные оттенки не осветляются скрытым минимумом.
+        TONE = effectiveButtons
+        val borderValue = if (brightness >= 0.5f) {
+            (brightness * 0.78f).coerceAtLeast(0.35f)
+        } else {
+            (brightness * 1.25f).coerceAtMost(0.90f)
+        }
+        TONE2 = Color.HSVToColor(floatArrayOf(hue, saturation, borderValue))
 
         val luminance = (
             0.2126f * Color.red(BG) +
@@ -270,7 +273,13 @@ class MainActivity : Activity() {
             )
         } else shape(f, radius, st)
         b.background = RippleDrawable(ColorStateList.valueOf(0x22000000), buttonSurface, null)
-        b.setTextColor(INK)
+        val textSurface = if (fill == 0x00000000) BG else fill
+        val textLuminance = (
+            0.2126f * Color.red(textSurface) +
+            0.7152f * Color.green(textSurface) +
+            0.0722f * Color.blue(textSurface)
+        ) / 255f
+        b.setTextColor(if (textLuminance < 0.48f) 0xFFF9FAFB.toInt() else 0xFF1F2937.toInt())
         b.isAllCaps = false
         b.stateListAnimator = null
         b.tag = (if (fill == 0x00000000) "ghost:" else "btn:") + radius
@@ -375,7 +384,6 @@ class MainActivity : Activity() {
         for ((index, button) in colorModeButtons.withIndex()) {
             val selected = modes.getOrNull(index) == colorMode
             styleBtn(button, if (selected) TONE else 0x00000000, TONE2, 14)
-            button.setTextColor(INK)
         }
     }
 
