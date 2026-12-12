@@ -724,18 +724,17 @@ class MainActivity : Activity() {
             for (k in 0 until 2) {
                 val idx = v + k
                 val profile = Library.preferredProfile(libType, idx)
-                val previewHeight = when (profile) {
-                    "wide" -> (tw * 0.62f).toInt()
-                    "tall" -> (tw * 1.34f).toInt()
-                    "folder24" -> (tw * 2.16f).toInt()
-                    else -> tw
-                }
+                // Размер карточки библиотеки обязан иметь то же соотношение сторон,
+                // что и Bitmap из LibRender. Раньше tall-картинка была 110×180,
+                // а её контейнер — tw×1.34tw: FIT_CENTER сжимал её по ширине,
+                // из-за чего вертикальные макеты выглядели уже и имели ложные поля.
+                val previewW = when (profile) { "wide" -> 180; "tall", "folder24" -> 110; else -> 150 }
+                val previewH = when (profile) { "wide" -> 110; "tall" -> 180; "folder24" -> 240; else -> 150 }
+                val previewHeight = (tw * previewH.toFloat() / previewW.toFloat()).toInt()
                 val iv = ImageView(this).apply {
                     scaleType = ImageView.ScaleType.FIT_CENTER
                     setOnClickListener { onPreset(libType, idx) }
                 }
-                val previewW = when (profile) { "wide" -> 180; "tall", "folder24" -> 110; else -> 150 }
-                val previewH = when (profile) { "wide" -> 110; "tall" -> 180; "folder24" -> 240; else -> 150 }
                 val type = libType
                 previewExecutor.execute {
                     if (generation != previewGeneration || isFinishing) return@execute
