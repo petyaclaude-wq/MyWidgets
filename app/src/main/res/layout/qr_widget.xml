@@ -3,12 +3,22 @@
     android:id="@+id/qr_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/qr_widget_bg">
-    <ImageView
-        android:layout_width="48dp"
-        android:layout_height="48dp"
+    android:background="@android:color/transparent">
+
+    <!-- Отдельная квадратная плитка не растягивается вместе с областью виджета. -->
+    <FrameLayout
+        android:layout_width="52dp"
+        android:layout_height="52dp"
         android:layout_gravity="center"
-        android:contentDescription="QR-сканер"
-        android:scaleType="centerInside"
-        android:src="@drawable/ic_qr_widget" />
+        android:background="@drawable/qr_widget_bg"
+        android:contentDescription="QR-сканер">
+
+        <ImageView
+            android:layout_width="34dp"
+            android:layout_height="34dp"
+            android:layout_gravity="center"
+            android:contentDescription="@null"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_qr_widget" />
+    </FrameLayout>
 </FrameLayout>

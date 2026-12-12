@@ -382,7 +382,7 @@ object DrawExtended {
     }
 
     private fun drawWrapped(q:Q,text:String,l:Float,t:Float,w:Float,h:Float,size:Float,color:Int,italic:Boolean=false){
-        val tp=TextPaint(Paint.ANTI_ALIAS_FLAG).apply{this.color=color;textSize=size;typeface=android.graphics.Typeface.create("sans-serif",if(italic)android.graphics.Typeface.ITALIC else android.graphics.Typeface.NORMAL)}
+        val tp=TextPaint(Paint.ANTI_ALIAS_FLAG).apply{this.color=color;textSize=size * WidgetTextScale.current();typeface=android.graphics.Typeface.create("sans-serif",if(italic)android.graphics.Typeface.ITALIC else android.graphics.Typeface.NORMAL)}
         val layout=StaticLayout.Builder.obtain(text,0,text.length,tp,w.toInt().coerceAtLeast(10))
             .setAlignment(Layout.Alignment.ALIGN_NORMAL)
             .setIncludePad(false)

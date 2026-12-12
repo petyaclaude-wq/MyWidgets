@@ -18,7 +18,7 @@ object DrawNote {
     ): StaticLayout {
         val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             this.color = color
-            textSize = size
+            textSize = size * WidgetTextScale.current()
             typeface = Typeface.create("sans-serif", if (italic) Typeface.ITALIC else Typeface.NORMAL)
         }
         val lines = max(1, (h / (size * 1.25f)).toInt())

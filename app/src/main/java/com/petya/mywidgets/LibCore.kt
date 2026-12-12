@@ -16,6 +16,23 @@ import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.cos
 
+/** Per-widget text scale for one synchronous bitmap render. */
+object WidgetTextScale {
+    private val local = ThreadLocal<Float>()
+
+    fun current(): Float = (local.get() ?: 1f).coerceIn(0.75f, 1.35f)
+
+    fun enter(value: Float): Float {
+        val previous = current()
+        local.set(value.coerceIn(0.75f, 1.35f))
+        return previous
+    }
+
+    fun restore(previous: Float) {
+        local.set(previous)
+    }
+}
+
 class Theme(val bg: Int, val fg: Int, val accent: Int)
 
 /** Всё, что нужно рисовальщику одного виджета. */
@@ -51,7 +68,7 @@ fun strokeP(color: Int, w: Float): Paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
 fun textP(color: Int, size: Float, weight: Int = 0, align: Paint.Align = Paint.Align.CENTER): Paint =
     Paint(Paint.ANTI_ALIAS_FLAG).apply {
         this.color = color
-        textSize = size
+        textSize = size * WidgetTextScale.current()
         textAlign = align
         typeface = when (weight) {
             1 -> Typeface.create("sans-serif-light", Typeface.NORMAL)

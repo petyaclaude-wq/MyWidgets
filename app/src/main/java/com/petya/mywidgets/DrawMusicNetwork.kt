@@ -19,12 +19,11 @@ object DrawMusic {
         val title = state.title.take(24)
         val artist = state.artist.take(30)
         val progress = if (state.duration > 0) (state.position.toFloat() / state.duration).coerceIn(0f, 1f) else 0.28f
-        val scale = (Store.num(q.ctx, "elem_text_scale_${q.id}", 100) / 100f).coerceIn(.75f, 1.35f)
         fun txt(
             s: String, x: Float, y: Float, size: Float, color: Int = fg,
             weight: Int = 0, align: Paint.Align = Paint.Align.CENTER, maxWidth: Float? = null
         ) {
-            c.txt(s, x, y, textP(color, size * scale, weight, align), maxWidth)
+            c.txt(s, x, y, textP(color, size, weight, align), maxWidth)
         }
         fun art(l: Float, t: Float, r: Float, b: Float, radius: Float = m * .07f) {
             val dst = RectF(l, t, r, b)
@@ -217,7 +216,6 @@ object DrawNetwork {
     fun draw(q: Q, variant: Int, data: NetworkSnapshot) {
         val c = q.c; val w = q.w; val h = q.h; val m = q.m
         val fg = q.t.fg; val accent = q.t.accent
-        val scale = (Store.num(q.ctx, "elem_text_scale_${q.id}", 100) / 100f).coerceIn(.75f, 1.35f)
         val status = when { !data.connected -> "Нет подключения"; data.validated -> "Интернет доступен"; else -> "Подключено · без проверки" }
         val down = if (data.downloadMbps <= 0.001) "0.0" else "%.1f".format(data.downloadMbps)
         val up = if (data.uploadMbps <= 0.001) "0.0" else "%.1f".format(data.uploadMbps)
@@ -225,7 +223,7 @@ object DrawNetwork {
             s: String, x: Float, y: Float, size: Float, color: Int = fg,
             weight: Int = 0, align: Paint.Align = Paint.Align.CENTER, maxWidth: Float? = null
         ) {
-            c.txt(s, x, y, textP(color, size * scale, weight, align), maxWidth)
+            c.txt(s, x, y, textP(color, size, weight, align), maxWidth)
         }
         fun barSignal(x: Float, bottom: Float, scale: Float = 1f) {
             for (i in 0..3) {

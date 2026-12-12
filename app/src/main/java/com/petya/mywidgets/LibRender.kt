@@ -55,21 +55,28 @@ object LibRender {
             shadow.clearShadowLayer()
         }
         c.rrect(0f, 0f, q.w, q.h, radius, fillP(th.bg))
-        when {
-            type == Library.T_MUSIC -> DrawMusic.draw(q, v.coerceIn(0, 19), MusicSessions.snapshot(ctx))
-            type == Library.T_INTERNET -> DrawNetwork.draw(q, v.coerceIn(0, 19), NetworkStats.snapshot(ctx))
-            type == Library.T_FOLDER -> DrawFolder.draw(q, v.coerceIn(0, 19))
-            type == Library.T_APPS -> DrawExtra.draw(q, type, v.coerceIn(0, 19)) // совместимость со старыми виджетами
-            type in Library.T_STORAGE..Library.T_FOCUS -> DrawExtended.draw(q, type, v.coerceIn(0, 19))
-            v in 10..19 -> DrawExtended.draw(q, type, v)
-            type == Library.T_BATTERY -> DrawBattery.draw(q, v.coerceIn(0, 9))
-            type == Library.T_CLOCK -> DrawClock.draw(q, v.coerceIn(0, 9))
-            type == Library.T_ANALOG -> DrawAnalog.draw(q, v.coerceIn(0, 9))
-            type == Library.T_WEATHER -> DrawWeather.draw(q, v.coerceIn(0, 9))
-            type == Library.T_CALENDAR -> DrawCalendar.draw(q, v.coerceIn(0, 9))
-            type == Library.T_PHOTO -> DrawPhoto.draw(q, v.coerceIn(0, 9))
-            type == Library.T_NOTE -> DrawNote.draw(q, v.coerceIn(0, 9))
-            type == Library.T_DAYS -> DrawDays.draw(q, v.coerceIn(0, 9))
+        val previousTextScale = WidgetTextScale.enter(
+            Store.num(ctx, "elem_text_scale_$id", 100).coerceIn(75, 135) / 100f
+        )
+        try {
+            when {
+                type == Library.T_MUSIC -> DrawMusic.draw(q, v.coerceIn(0, 19), MusicSessions.snapshot(ctx))
+                type == Library.T_INTERNET -> DrawNetwork.draw(q, v.coerceIn(0, 19), NetworkStats.snapshot(ctx))
+                type == Library.T_FOLDER -> DrawFolder.draw(q, v.coerceIn(0, 19))
+                type == Library.T_APPS -> DrawExtra.draw(q, type, v.coerceIn(0, 19)) // совместимость со старыми виджетами
+                type in Library.T_STORAGE..Library.T_FOCUS -> DrawExtended.draw(q, type, v.coerceIn(0, 19))
+                v in 10..19 -> DrawExtended.draw(q, type, v)
+                type == Library.T_BATTERY -> DrawBattery.draw(q, v.coerceIn(0, 9))
+                type == Library.T_CLOCK -> DrawClock.draw(q, v.coerceIn(0, 9))
+                type == Library.T_ANALOG -> DrawAnalog.draw(q, v.coerceIn(0, 9))
+                type == Library.T_WEATHER -> DrawWeather.draw(q, v.coerceIn(0, 9))
+                type == Library.T_CALENDAR -> DrawCalendar.draw(q, v.coerceIn(0, 9))
+                type == Library.T_PHOTO -> DrawPhoto.draw(q, v.coerceIn(0, 9))
+                type == Library.T_NOTE -> DrawNote.draw(q, v.coerceIn(0, 9))
+                type == Library.T_DAYS -> DrawDays.draw(q, v.coerceIn(0, 9))
+            }
+        } finally {
+            WidgetTextScale.restore(previousTextScale)
         }
         val border = Store.num(ctx, "elem_border_width_$id", 0).coerceIn(0, 6) * d * s
         if (border > 0f) {
