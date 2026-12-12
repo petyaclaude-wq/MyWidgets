@@ -464,7 +464,7 @@ object DrawExtended {
                 title(q,d.title,q.h*.16f);ring(c,q.w*.25f,q.h*.55f,m*.18f,m*.04f,f,a,fg);c.txt("${(f*100).toInt()}%",q.w*.25f,q.h*.55f,textP(fg,m*.10f,2),q.w*.30f);c.txt(v0,q.w*.70f,q.h*.46f,textP(fg,m*.18f,1),q.w*.48f);c.txt(d.sub,q.w*.70f,q.h*.67f,textP(alphaOf(fg,.62f),m*.06f),q.w*.48f)
             }
             12->{ // Карточка с тремя цветными столбцами
-                val labels=listOf(d.title,d.status,d.sub);for(i in 0..2){val x=q.w*(.08f+i*.30f);c.rrect(x,q.h*.20f,x+q.w*.24f,q.h*.80f,m*.05f,fillP(alphaOf(if(i==1)a else fg,.09f)));c.drawCircle(x+q.w*.12f,q.h*.38f,m*.045f,fillP(if(i==0)a else alphaOf(fg,.4f)));c.txt(labels[i].take(13),x+q.w*.12f,q.h*.63f,textP(fg,m*.058f,2),q.w*.22f)};c.txt(v0,q.cx,q.h*.91f,textP(a,m*.07f,2),q.w*.72f)
+                val labels=listOf(d.title,d.status,d.sub);for(i in 0..2){val x=q.w*(.08f+i*.30f);c.rrect(x,q.h*.20f,x+q.w*.24f,q.h*.80f,m*.05f,fillP(alphaOf(if(i==1)a else fg,.09f)));c.drawCircle(x+q.w*.12f,q.h*.38f,m*.045f,fillP(if(i==0)a else alphaOf(fg,.4f)));c.txt(labels[i].take(13),x+q.w*.12f,q.h*.63f,textP(fg,m*.058f,2),q.w*.20f)};c.txt(v0,q.cx,q.h*.91f,textP(a,m*.07f,2),q.w*.72f)
             }
             13->{ // Полукольцо сверху и отдельная подпись снизу
                 val r=m*.23f;val cy=q.h*.70f;val rect=RectF(q.cx-r,cy-r,q.cx+r,cy+r);c.drawArc(rect,180f,180f,false,strokeP(alphaOf(fg,.12f),m*.045f));c.drawArc(rect,180f,180f*f,false,strokeP(a,m*.045f));c.txt(v0,q.cx,q.h*.38f,textP(fg,m*.18f,2),q.w*.70f);c.txt(d.status,q.cx,q.h*.88f,textP(alphaOf(fg,.65f),m*.065f,2),q.w*.70f)
