@@ -18,6 +18,7 @@ object Library {
     const val T_FOCUS = 13
     const val T_MUSIC = 14
     const val T_INTERNET = 15
+    const val T_QR = 16
 
     // T_APPS оставлен только для совместимости со старыми сохранёнными виджетами.
     // В новой библиотеке запуск приложений является режимом папки, а не отдельной категорией.
@@ -25,10 +26,10 @@ object Library {
     // интернет-виджет. T_CONNECTIVITY оставлен только для уже созданных старых экземпляров.
     val types = listOf(
         "Батарея", "Часы", "Аналоговые", "Погода", "Календарь", "Фото", "Заметка", "Счётчик дней", "Папки",
-        "Хранилище", "Оперативная память", "Интернет", "Фокус дня", "Музыкальный плеер"
+        "Хранилище", "Оперативная память", "Интернет", "Фокус дня", "Музыкальный плеер", "Сканер QR"
     )
     val typeIds = listOf(T_BATTERY, T_CLOCK, T_ANALOG, T_WEATHER, T_CALENDAR, T_PHOTO, T_NOTE, T_DAYS,
-        T_FOLDER, T_STORAGE, T_MEMORY, T_INTERNET, T_FOCUS, T_MUSIC)
+        T_FOLDER, T_STORAGE, T_MEMORY, T_INTERNET, T_FOCUS, T_MUSIC, T_QR)
     const val VARIANTS = 20
 
     private fun t(bg: Long, fg: Long, ac: Long) = Theme(bg.toInt(), fg.toInt(), ac.toInt())
@@ -184,6 +185,7 @@ object Library {
             T_CONNECTIVITY -> extraThemes[2]
             T_FOCUS -> extraThemes[3]
             T_MUSIC -> mediaThemes[0]
+            T_QR -> themes[0]
             T_INTERNET -> mediaThemes[1]
             else -> themes[type.coerceIn(0, themes.lastIndex)]
         }
@@ -196,8 +198,9 @@ object Library {
         return when (type) {
             // Новый тип «Папки» создаётся вертикальным размером 2×4; старые T_APPS
             // сохраняют прежний горизонтальный профиль для совместимости.
-            T_FOLDER -> "folder24"
+            T_FOLDER -> "folder42"
             T_APPS -> "wide"
+            T_QR -> "square"
             T_WEATHER -> if (v in listOf(2, 3, 5, 6, 10, 12, 13, 16, 18)) "wide" else "square"
             T_PHOTO -> if (v in listOf(0, 1, 2, 4, 5, 6, 10, 12, 14, 16, 19)) "wide" else "square"
             T_CALENDAR -> when (v) { in listOf(2, 3, 7, 10, 11, 14, 18, 19) -> "wide"; in listOf(5, 6, 12, 16) -> "tall"; else -> "square" }
