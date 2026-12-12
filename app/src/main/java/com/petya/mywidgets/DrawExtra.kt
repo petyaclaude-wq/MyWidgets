@@ -34,8 +34,9 @@ object DrawExtra {
             RectF(leftX-big/2, h*0.75f-big/2, leftX+big/2, h*0.75f+big/2)
         )
         val small = m * 0.235f
-        val startX = w * 0.42f
-        val stepX = w * 0.19f
+        // Leave a clear gutter between the two large icons and the compact grid.
+        val startX = w * 0.48f
+        val stepX = w * 0.17f
         val startY = h * 0.20f
         val stepY = h * 0.30f
         val positions = listOf(
