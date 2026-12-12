@@ -29,10 +29,10 @@ object DrawWeather {
                 c.txt("Макс ${w.hi}°  Мин ${w.lo}°", p, q.h * 0.85f, textP(dim, m * 0.085f, 0, left))
             }
             1 -> { // градус слева, иконка справа
-                c.txt(t, q.w * 0.08f, q.h * 0.38f, textP(fg, m * 0.34f, 1, left))
+                c.txt(t, q.w * 0.08f, q.h * 0.38f, textP(fg, m * 0.34f, 1, left), q.w * 0.52f)
                 WxIcon.draw(c, kind, q.w * 0.76f, q.h * 0.36f, m * 0.22f, q.t.bg)
                 c.txt(w.desc, q.w * 0.08f, q.h * 0.64f, textP(fg, m * 0.095f, 2, left))
-                c.txt("${w.hi}° / ${w.lo}°   ${w.city}", q.w * 0.08f, q.h * 0.8f, textP(dim, m * 0.085f, 0, left))
+                c.txt("${w.hi}° / ${w.lo}°   ${w.city}", q.w * 0.08f, q.h * 0.8f, textP(dim, m * 0.085f, 0, left), q.w * 0.82f)
             }
             2 -> { // почасовой прогноз
                 c.txt(w.city, q.w * 0.07f, q.h * 0.14f, textP(dim, m * 0.09f, 2, left))
@@ -60,7 +60,7 @@ object DrawWeather {
                 c.txt(w.desc, q.cx, q.h * 0.8f, textP(dim, m * 0.09f))
             }
             5 -> { // температура и три показателя
-                c.txt(t, q.w * 0.08f, q.h * 0.3f, textP(fg, m * 0.3f, 1, left))
+                c.txt(t, q.w * 0.08f, q.h * 0.3f, textP(fg, m * 0.3f, 1, left), q.w * 0.56f)
                 WxIcon.draw(c, kind, q.w * 0.8f, q.h * 0.28f, m * 0.17f, q.t.bg)
                 val col = q.w / 3f
                 val items = listOf("ощущ." to "${w.feels}°", "влажн." to "${w.hum}%", "ветер" to "${w.wind} м/с")
@@ -82,10 +82,10 @@ object DrawWeather {
                 WxIcon.draw(c, kind, pw / 2f, q.h * 0.36f, m * 0.17f, acc)
                 c.txt(t, pw / 2f, q.h * 0.7f, textP(0xFFFFFFFF.toInt(), m * 0.2f, 2))
                 val x = pw + m * 0.08f
-                c.txt(w.city, x, q.h * 0.3f, textP(fg, m * 0.1f, 2, left))
-                c.txt(w.desc, x, q.h * 0.46f, textP(dim, m * 0.08f, 0, left))
-                c.txt("макс ${w.hi}°", x, q.h * 0.64f, textP(fg, m * 0.085f, 0, left))
-                c.txt("мин ${w.lo}°", x, q.h * 0.78f, textP(fg, m * 0.085f, 0, left))
+                c.txt(w.city, x, q.h * 0.3f, textP(fg, m * 0.1f, 2, left), q.w - x - m * 0.06f)
+                c.txt(w.desc, x, q.h * 0.46f, textP(dim, m * 0.08f, 0, left), q.w - x - m * 0.06f)
+                c.txt("макс ${w.hi}°", x, q.h * 0.64f, textP(fg, m * 0.085f, 0, left), q.w - x - m * 0.06f)
+                c.txt("мин ${w.lo}°", x, q.h * 0.78f, textP(fg, m * 0.085f, 0, left), q.w - x - m * 0.06f)
             }
             8 -> { // шкала от мин до макс
                 c.txt(w.city, q.cx, q.h * 0.16f, textP(dim, m * 0.09f, 2))
@@ -104,7 +104,7 @@ object DrawWeather {
             else -> { // дата и погода
                 val cal = Calendar.getInstance()
                 c.txt("${cal.get(Calendar.DAY_OF_MONTH)}", q.w * 0.08f, q.h * 0.4f, textP(fg, m * 0.42f, 1, left))
-                c.txt(DAYS_FULL[dowMon(cal)], q.w * 0.08f, q.h * 0.72f, textP(acc, m * 0.1f, 2, left))
+                c.txt(DAYS_FULL[dowMon(cal)], q.w * 0.08f, q.h * 0.72f, textP(acc, m * 0.1f, 2, left), q.w * 0.48f)
                 WxIcon.draw(c, kind, q.w * 0.76f, q.h * 0.32f, m * 0.17f, q.t.bg)
                 c.txt(t, q.w * 0.76f, q.h * 0.64f, textP(fg, m * 0.2f, 2))
                 c.txt(w.city, q.w * 0.76f, q.h * 0.82f, textP(dim, m * 0.07f))
