@@ -240,6 +240,10 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        // Перерисовываем существующие отдельные папки после обновления APK:
+        // старый Launcher-экземпляр иначе мог продолжать показывать кэшированную
+        // фиксированную сетку, даже если приложение уже содержит новую компоновку.
+        WidgetUpdater.renderFolders(this)
         refreshStatus()
         rebuildList()
     }
@@ -815,7 +819,7 @@ class MainActivity : Activity() {
                         "Приложения" to { appsDialog(id) },
                         "Редактор оформления" to { openWidgetAppearanceEditor(id) }
                     ),
-                    previewRenderer = { LibRender.render(this, 0, Library.T_FOLDER, 0, 240, 110) }
+                    previewRenderer = { LibRender.render(this, 0, Library.T_FOLDER, 10, 240, 110) }
                 ),
                 lp(MATCH, WRAP, 10)
             )

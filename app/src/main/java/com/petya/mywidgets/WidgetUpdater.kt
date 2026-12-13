@@ -89,42 +89,23 @@ object WidgetUpdater {
     }
 
     private fun buildFolder(ctx: Context, mgr: AppWidgetManager, id: Int): RemoteViews {
-        val rv = RemoteViews(ctx.packageName, R.layout.folder_widget)
+        // Старый отдельный FolderWidget раньше рисовался своей жёсткой сеткой
+        // из восьми ячеек и вообще не проходил через DrawFolder. Поэтому изменения
+        // 20 вариантов в каталоге не затрагивали уже добавленную пользователем папку.
+        // Теперь он использует ту же авторскую компоновку 2+8, что и вариант 10 каталога.
+        val rv = RemoteViews(ctx.packageName, R.layout.lib_folder)
         val (wdp, hdp) = sizeDp(ctx, mgr, id)
-        rv.setImageViewBitmap(R.id.bg, background(ctx, id, wdp, hdp, Store.DEF_FOLDER, false))
-        val iconSize = Store.num(ctx, "folder_icon_size_$id", 100).coerceIn(60, 120)
-        val insetDp = ((100 - iconSize) * 0.20f + 2f).coerceIn(0f, 10f)
-        val insetPx = (insetDp * ctx.resources.displayMetrics.density + 0.5f).toInt()
-        for (slot in slots) rv.setViewPadding(slot, insetPx, insetPx, insetPx, insetPx)
 
-        val pm = ctx.packageManager
-        val apps = Store.apps(ctx, id)
-        var shown = 0
-        for (k in slots.indices) {
-            val pkg = apps.getOrNull(k)
-            val intent = if (pkg == null) null else pm.getLaunchIntentForPackage(pkg)
-            val icon = if (pkg == null) null else try {
-                pm.getApplicationIcon(pkg).toBitmap(96, 96)
-            } catch (_: Exception) {
-                null
-            }
-            if (pkg == null || intent == null || icon == null) {
-                rv.setViewVisibility(slots[k], View.INVISIBLE)
-                continue
-            }
-            shown++
-            rv.setViewVisibility(slots[k], View.VISIBLE)
-            rv.setImageViewBitmap(slots[k], icon)
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            rv.setOnClickPendingIntent(
-                slots[k],
-                PendingIntent.getActivity(
-                    ctx, id * 20 + k, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                )
-            )
-        }
-        rv.setViewVisibility(R.id.hint, if (shown == 0) View.VISIBLE else View.GONE)
-        rv.setOnClickPendingIntent(R.id.root, openApp(ctx, id))
+        // Сохраняем старые настройки фона, цвета и изображения пользователя.
+        val bitmap = background(ctx, id, wdp, hdp, Store.DEF_FOLDER, false)
+        val canvas = android.graphics.Canvas(bitmap)
+        val theme = LibRender.theme(ctx, id, Library.T_FOLDER, 10)
+        val q = Q(ctx, id, canvas, bitmap.width.toFloat(), bitmap.height.toFloat(), theme)
+        DrawFolder.draw(q, 10)
+
+        rv.setImageViewBitmap(R.id.lib_bg, bitmap)
+        rv.setOnClickPendingIntent(R.id.lib_root, openApp(ctx, id))
+        bindFolder(ctx, rv, id, 10, wdp, hdp)
         return rv
     }
 
