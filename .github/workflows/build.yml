@@ -8,7 +8,7 @@ on:
       release_version:
         description: "Версия приложения для официального релиза (например, 2.7.0)"
         required: true
-        default: "2.7.0"
+        default: "2.8.0"
 
 jobs:
   build:
