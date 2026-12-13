@@ -1,4 +1,3 @@
-
 name: Build APK
 
 on:
@@ -15,19 +14,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      if: ${{ !contains(github.event.head_commit.message, '[release-cleanup]') }}
       - uses: actions/setup-java@v4
+        if: ${{ !contains(github.event.head_commit.message, '[release-cleanup]') }}
         with:
           distribution: temurin
           java-version: 17
 
-      if: ${{ !contains(github.event.head_commit.message, '[release-cleanup]') }}
       - uses: gradle/actions/setup-gradle@v4
+        if: ${{ !contains(github.event.head_commit.message, '[release-cleanup]') }}
         with:
           gradle-version: 8.7
 
-      if: ${{ !contains(github.event.head_commit.message, '[release-cleanup]') }}
       - name: Restore signing key
+        if: ${{ !contains(github.event.head_commit.message, '[release-cleanup]') }}
         env:
           SIGNING_KEY_BASE64: ${{ secrets.SIGNING_KEY_BASE64 }}
           KS_PASSWORD: ${{ secrets.KS_PASSWORD }}
@@ -44,8 +43,8 @@ jobs:
           printf '%s' "$SIGNING_KEY_BASE64" | base64 --decode > app/mywidgets-release.jks
           chmod 600 app/mywidgets-release.jks
 
-      if: ${{ !contains(github.event.head_commit.message, '[release-cleanup]') }}
       - name: Build signed APK
+        if: ${{ !contains(github.event.head_commit.message, '[release-cleanup]') }}
         env:
           KS_FILE: mywidgets-release.jks
           KS_PASSWORD: ${{ secrets.KS_PASSWORD }}
@@ -53,12 +52,12 @@ jobs:
           KS_ALIAS: ${{ secrets.KS_ALIAS }}
         run: gradle assembleRelease -PversionCode=${{ github.run_number }}
 
-      if: ${{ !contains(github.event.head_commit.message, '[release-cleanup]') }}
       - name: Rename APK
+        if: ${{ !contains(github.event.head_commit.message, '[release-cleanup]') }}
         run: cp app/build/outputs/apk/release/app-release.apk MyWidgets.apk
 
-      if: ${{ !contains(github.event.head_commit.message, '[release-cleanup]') }}
       - name: Publish release
+        if: ${{ !contains(github.event.head_commit.message, '[release-cleanup]') }}
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
