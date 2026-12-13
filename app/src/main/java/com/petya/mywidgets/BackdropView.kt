@@ -90,15 +90,15 @@ class BackdropPreviewView(
     val style: Int,
     var tintColor: Int
 ) : View(context) {
-    var isSelected = false
+    var isActiveStyle = false
     private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG)
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         WallpaperArt.draw(canvas, width, height, style, tintColor)
         borderPaint.style = Paint.Style.STROKE
-        borderPaint.strokeWidth = resources.displayMetrics.density * if (isSelected) 2.2f else 0.8f
-        borderPaint.color = if (isSelected) 0xFFF9FAFB.toInt() else 0x668A93A5
+        borderPaint.strokeWidth = resources.displayMetrics.density * if (isActiveStyle) 2.2f else 0.8f
+        borderPaint.color = if (isActiveStyle) 0xFFF9FAFB.toInt() else 0x668A93A5
         val inset = borderPaint.strokeWidth / 2f
         canvas.drawRoundRect(
             RectF(inset, inset, width - inset, height - inset),

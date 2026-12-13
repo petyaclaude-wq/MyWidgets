@@ -393,8 +393,8 @@ class MainActivity : Activity() {
 
     private fun refreshWallpaperStylePreviews() {
         wallpaperStylePreviews.forEach { preview ->
-            preview.tintColor = wallpaperColor
-            preview.isSelected = preview.style == wallpaperStyle
+            preview.tintColor = BG
+            preview.isActiveStyle = preview.style == wallpaperStyle
             preview.invalidate()
         }
     }
@@ -577,7 +577,9 @@ class MainActivity : Activity() {
                         toast("Фон: $caption")
                     }
                 }
-                val preview = BackdropPreviewView(this, style, wallpaperColor)
+                val preview = BackdropPreviewView(this, style, BG).apply {
+                    isActiveStyle = style == wallpaperStyle
+                }
                 wallpaperStylePreviews.add(preview)
                 tile.addView(preview, LinearLayout.LayoutParams(MATCH, dp(88)))
                 tile.addView(TextView(this).apply {
