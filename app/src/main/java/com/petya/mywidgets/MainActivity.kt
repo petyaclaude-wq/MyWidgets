@@ -1118,7 +1118,7 @@ class MainActivity : Activity() {
             val heights = intArrayOf(0, 0)
             for (idx in 0 until Library.VARIANTS) {
                 val profile = Library.preferredProfile(Library.T_FOLDER, idx)
-                val (pw, ph) = when (profile) { "folder42" -> 240 to 110; "wide" -> 180 to 110; "tall" -> 110 to 180; else -> 150 to 150 }
+                val (pw, ph) = when (profile) { "folder42" -> 240 to 110; "folder24portrait" -> 110 to 240; "wide" -> 180 to 110; "tall" -> 110 to 180; else -> 150 to 150 }
                 val tileHeight = (tileWidth * ph.toFloat() / pw.toFloat()).toInt().coerceAtLeast(dp(54))
                 val target = if (heights[0] <= heights[1]) 0 else 1
                 val iv = ImageView(this).apply {
