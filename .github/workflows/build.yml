@@ -8,7 +8,7 @@ on:
       release_version:
         description: "Версия приложения для официального релиза (например, 2.8.1)"
         required: true
-        default: "2.8.2"
+        default: "2.8.3"
 
 jobs:
   build:
@@ -51,7 +51,7 @@ jobs:
           KS_PASSWORD: ${{ secrets.KS_PASSWORD }}
           KS_KEY_PASSWORD: ${{ secrets.KS_KEY_PASSWORD }}
           KS_ALIAS: ${{ secrets.KS_ALIAS }}
-          APP_VERSION: ${{ github.event.inputs.release_version || '2.8.2' }}
+          APP_VERSION: ${{ github.event.inputs.release_version || '2.8.3' }}
         run: |
           set -euo pipefail
           if ! [[ "$APP_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then

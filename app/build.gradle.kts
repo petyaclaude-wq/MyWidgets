@@ -3,7 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-val appVersion = (project.findProperty("appVersion") as String?) ?: "2.8.2"
+val appVersion = (project.findProperty("appVersion") as String?) ?: "2.8.3"
 
 android {
     namespace = "com.petya.mywidgets"

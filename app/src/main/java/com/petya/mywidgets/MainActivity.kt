@@ -819,7 +819,7 @@ class MainActivity : Activity() {
                         "Приложения" to { appsDialog(id) },
                         "Редактор оформления" to { openWidgetAppearanceEditor(id) }
                     ),
-                    previewRenderer = { LibRender.render(this, 0, Library.T_FOLDER, 10, 240, 110) }
+                    previewRenderer = { LibRender.render(this, 0, Library.T_FOLDER, Store.preset(this, id)?.variant ?: 20, 110, 240) }
                 ),
                 lp(MATCH, WRAP, 10)
             )
@@ -880,6 +880,7 @@ class MainActivity : Activity() {
             }
             val previewSize = when (Library.preferredProfile(type, variant)) {
                 "folder42" -> 240 to 110
+                "folder24portrait" -> 110 to 240
                 "wide" -> 180 to 110
                 "tall" -> 110 to 180
                 else -> 150 to 150
@@ -1163,8 +1164,8 @@ class MainActivity : Activity() {
             val line=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
             for(k in 0 until 2){
                 val idx=v+k;val profile=Library.preferredProfile(libType,idx)
-                val pw=when(profile){"folder42"->240;"wide"->180;"tall"->110;else->150}
-                val ph=when(profile){"folder42"->110;"wide"->110;"tall"->180;else->150}
+                val pw=when(profile){"folder42"->240;"folder24portrait"->110;"wide"->180;"tall"->110;else->150}
+                val ph=when(profile){"folder42"->110;"folder24portrait"->240;"wide"->110;"tall"->180;else->150}
                 val height=(tw*ph.toFloat()/pw.toFloat()).toInt()
                 val iv=ImageView(this).apply{scaleType=ImageView.ScaleType.FIT_CENTER;setOnClickListener{onPreset(libType,idx)}}
                 val type=libType
@@ -1197,6 +1198,7 @@ class MainActivity : Activity() {
             "wide" -> LibraryWidgetWide::class.java
             "tall" -> LibraryWidgetTall::class.java
             "folder42" -> LibraryWidgetFolder24::class.java
+            "folder24portrait" -> FolderWidget::class.java
             "large" -> LibraryWidgetLarge::class.java
             else -> LibraryWidget::class.java
         }
@@ -1205,6 +1207,7 @@ class MainActivity : Activity() {
             LibraryWidgetLarge::class.java -> "4×4"
             LibraryWidgetTall::class.java -> "2×3"
             LibraryWidgetFolder24::class.java -> "4×2"
+            FolderWidget::class.java -> "2×4"
             else -> "2×2"
         }
         val mgr = AppWidgetManager.getInstance(this)
@@ -1823,14 +1826,14 @@ class MainActivity : Activity() {
         val preset = Store.preset(this, id)
         // Количество мест и отметка крупных значков берутся из реальной схемы.
         val providerName = AppWidgetManager.getInstance(this).getAppWidgetInfo(id)?.provider?.className.orEmpty()
-        val isWideFolder = providerName == LibraryWidgetFolder24::class.java.name ||
-            providerName == FolderWidget::class.java.name
-        val folderW = if (isWideFolder) 240f else 180f
-        val folderH = if (isWideFolder) 110f else 120f
+        val isPortraitFolder = providerName == FolderWidget::class.java.name
+        val isWideFolder = providerName == LibraryWidgetFolder24::class.java.name
+        val folderW = if (isPortraitFolder) 110f else if (isWideFolder) 240f else 180f
+        val folderH = if (isPortraitFolder) 240f else if (isWideFolder) 110f else 120f
         val slotRects = when {
             preset?.type == Library.T_FOLDER -> DrawFolder.layout(preset.variant, folderW, folderH)
             preset?.type == Library.T_APPS -> DrawExtra.appRects(180f, 120f) // старые экземпляры
-            providerName == FolderWidget::class.java.name -> DrawFolder.layout(10, 240f, 110f)
+            providerName == FolderWidget::class.java.name -> DrawFolder.layout(20, 110f, 240f)
             else -> DrawFolder.layout(10, 180f, 120f)
         }
         val maxApps = slotRects.size.coerceAtLeast(1)

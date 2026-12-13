@@ -92,20 +92,22 @@ object WidgetUpdater {
         // Старый отдельный FolderWidget раньше рисовался своей жёсткой сеткой
         // из восьми ячеек и вообще не проходил через DrawFolder. Поэтому изменения
         // 20 вариантов в каталоге не затрагивали уже добавленную пользователем папку.
-        // Теперь он использует ту же авторскую компоновку 2+8, что и вариант 10 каталога.
+        // Отдельный авторский виджет использует портретную компоновку 2×4 с восемью крупными иконками.
         val rv = RemoteViews(ctx.packageName, R.layout.lib_folder)
         val (wdp, hdp) = sizeDp(ctx, mgr, id)
 
         // Сохраняем старые настройки фона, цвета и изображения пользователя.
         val bitmap = background(ctx, id, wdp, hdp, Store.DEF_FOLDER, false)
         val canvas = android.graphics.Canvas(bitmap)
-        val theme = LibRender.theme(ctx, id, Library.T_FOLDER, 10)
+        val preset = Store.preset(ctx, id)
+        val variant = if (preset?.type == Library.T_FOLDER) preset.variant else 20
+        val theme = LibRender.theme(ctx, id, Library.T_FOLDER, variant)
         val q = Q(ctx, id, canvas, bitmap.width.toFloat(), bitmap.height.toFloat(), theme)
-        DrawFolder.draw(q, 10)
+        DrawFolder.draw(q, variant)
 
         rv.setImageViewBitmap(R.id.lib_bg, bitmap)
         rv.setOnClickPendingIntent(R.id.lib_root, openApp(ctx, id))
-        bindFolder(ctx, rv, id, 10, wdp, hdp)
+        bindFolder(ctx, rv, id, variant, wdp, hdp)
         return rv
     }
 

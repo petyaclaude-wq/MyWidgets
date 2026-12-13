@@ -2,7 +2,7 @@ package com.petya.mywidgets
 import android.graphics.RectF
 import kotlin.math.min
 
-/** 20 компоновок папок. Вариант 10 - исходная авторская папка пользователя. */
+/** 21 компоновка папок. Вариант 20 — отдельно запрошенная папка 2×4. */
 object DrawFolder {
     private val SAMPLE=intArrayOf(0xFFFB7185.toInt(),0xFF60A5FA.toInt(),0xFF34D399.toInt(),0xFFFBBF24.toInt(),0xFFA78BFA.toInt(),0xFFF472B6.toInt(),0xFF22D3EE.toInt(),0xFFF97316.toInt())
     private fun cell(cx:Float,cy:Float,side:Float)=RectF(cx-side/2f,cy-side/2f,cx+side/2f,cy+side/2f)
@@ -12,7 +12,7 @@ object DrawFolder {
         val out=ArrayList<RectF>();for(i in 0 until rows)for(j in 0 until cols)out.add(cell(l+cw*(j+.5f),t+ch*(i+.5f),s));return out
     }
     fun layout(v:Int,w:Float,h:Float):List<RectF>{
-        val m=min(w,h);return when(v.coerceIn(0,19)){
+        val m=min(w,h);return when(v.coerceIn(0,20)){
             0->listOf(at(w,h,.34f,.34f,.30f),at(w,h,.66f,.34f,.30f),at(w,h,.34f,.66f,.30f),at(w,h,.66f,.66f,.30f))
             1->(0..3).map{at(w,h,.16f+it*.2267f,.50f,.34f)}
             2->(0..3).map{at(w,h,.50f,.17f+it*.22f,.33f)}
@@ -56,6 +56,7 @@ object DrawFolder {
             16->listOf(at(w,h,.34f,.23f,.28f),at(w,h,.66f,.23f,.28f),at(w,h,.34f,.50f,.28f),at(w,h,.66f,.50f,.28f),at(w,h,.34f,.77f,.28f),at(w,h,.66f,.77f,.28f))
             17->listOf(at(w,h,.22f,.30f,.25f),at(w,h,.50f,.20f,.25f),at(w,h,.78f,.30f,.25f),at(w,h,.22f,.70f,.25f),at(w,h,.50f,.80f,.25f),at(w,h,.78f,.70f,.25f))
             18->listOf(at(w,h,.50f,.20f,.25f),at(w,h,.79f,.42f,.25f),at(w,h,.68f,.77f,.25f),at(w,h,.32f,.77f,.25f),at(w,h,.21f,.42f,.25f))
+            20->grid(.08f,.05f,.92f,.95f,2,4,.86f)
             else->listOf(at(w,h,.18f,.25f,.25f),at(w,h,.42f,.25f,.25f),at(w,h,.66f,.25f,.25f),at(w,h,.34f,.67f,.25f),at(w,h,.58f,.67f,.25f),at(w,h,.82f,.67f,.25f))
         }
     }
