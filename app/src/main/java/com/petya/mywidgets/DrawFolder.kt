@@ -23,11 +23,30 @@ object DrawFolder {
             7->listOf(at(w,h,.50f,.27f,.30f),at(w,h,.27f,.50f,.30f),at(w,h,.73f,.50f,.30f),at(w,h,.50f,.73f,.30f))
             8->listOf(at(w,h,.25f,.23f,.29f),at(w,h,.25f,.74f,.29f),at(w,h,.50f,.74f,.29f),at(w,h,.75f,.74f,.29f))
             9->listOf(at(w,h,.28f,.50f,.48f),at(w,h,.73f,.31f,.27f),at(w,h,.73f,.69f,.27f))
-            // Авторская компоновка пользователя сохранена без смены схемы.
-            10->if(w>h*1.12f)grid(w*.05f,h*.08f,w*.95f,h*.92f,4,2,.78f) else{
-                val big=min(h*.36f,w*.21f);val small=min(h*.20f,w*.12f);val left=w*.17f
-                val xs=(0..2).map{w*.39f+(w*.88f-w*.39f)*it/2f};val ys=listOf(h*.25f,h*.50f,h*.75f);val bx=listOf(w*.52f,w*.76f)
-                listOf(cell(left,h*.28f,big),cell(left,h*.72f,big))+listOf(cell(xs[0],ys[0],small),cell(xs[1],ys[0],small),cell(xs[2],ys[0],small),cell(xs[0],ys[1],small),cell(xs[1],ys[1],small),cell(xs[2],ys[1],small),cell(bx[0],ys[2],small),cell(bx[1],ys[2],small))
+            // Авторский виджет пользователя: две крупные иконки слева,
+            // восемь компактных справа. Одна и та же узнаваемая схема
+            // сохраняется и в широком превью каталога, и в добавленном виджете.
+            10->if(w>h*1.12f){
+                val big=min(h*.68f,w*.20f)
+                val small=min(h*.38f,w*.105f)
+                listOf(cell(w*.14f,h*.28f,big),cell(w*.14f,h*.72f,big))+
+                    listOf(
+                        cell(w*.39f,h*.29f,small),cell(w*.55f,h*.29f,small),
+                        cell(w*.71f,h*.29f,small),cell(w*.87f,h*.29f,small),
+                        cell(w*.39f,h*.71f,small),cell(w*.55f,h*.71f,small),
+                        cell(w*.71f,h*.71f,small),cell(w*.87f,h*.71f,small)
+                    )
+            }else{
+                val big=min(h*.36f,w*.21f)
+                val small=min(h*.20f,w*.12f)
+                val left=w*.17f
+                val xs=(0..2).map{w*.39f+(w*.88f-w*.39f)*it/2f}
+                val ys=listOf(h*.25f,h*.50f,h*.75f)
+                val bx=listOf(w*.52f,w*.76f)
+                listOf(cell(left,h*.28f,big),cell(left,h*.72f,big))+
+                    listOf(cell(xs[0],ys[0],small),cell(xs[1],ys[0],small),cell(xs[2],ys[0],small),
+                        cell(xs[0],ys[1],small),cell(xs[1],ys[1],small),cell(xs[2],ys[1],small),
+                        cell(bx[0],ys[2],small),cell(bx[1],ys[2],small))
             }
             11->listOf(at(w,h,.23f,.25f,.28f),at(w,h,.23f,.70f,.28f),at(w,h,.50f,.70f,.28f),at(w,h,.77f,.70f,.28f))
             12->listOf(at(w,h,.37f,.29f,.27f),at(w,h,.68f,.29f,.27f),at(w,h,.20f,.72f,.27f),at(w,h,.50f,.72f,.27f),at(w,h,.80f,.72f,.27f))
