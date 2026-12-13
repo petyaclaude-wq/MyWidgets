@@ -30,7 +30,7 @@ object Library {
     )
     val typeIds = listOf(T_BATTERY, T_CLOCK, T_ANALOG, T_WEATHER, T_CALENDAR, T_PHOTO, T_NOTE, T_DAYS,
         T_FOLDER, T_STORAGE, T_MEMORY, T_INTERNET, T_FOCUS, T_MUSIC, T_QR)
-    const val VARIANTS = 21
+    const val VARIANTS = 20
 
     private fun t(bg: Long, fg: Long, ac: Long) = Theme(bg.toInt(), fg.toInt(), ac.toInt())
 
@@ -189,21 +189,16 @@ object Library {
             T_INTERNET -> mediaThemes[1]
             else -> themes[type.coerceIn(0, themes.lastIndex)]
         }
-        return if (index < 10) row[index] else secondThemes[(index - 10).coerceAtMost(secondThemes.lastIndex)]
+        return if (index < 10) row[index] else secondThemes[index - 10]
     }
 
     /** Предпочтительный профиль выбирается самим приложением по форме макета. */
     fun preferredProfile(type: Int, variant: Int): String {
         val v = variant.coerceIn(0, VARIANTS - 1)
         return when (type) {
-            // Профиль выбирается по форме, чтобы композиция не сжималась.
-            T_FOLDER -> when (v) {
-                2, 16, 19 -> "tall"
-                0, 4, 7, 17 -> "square"
-                10 -> "folder42"
-                20 -> "folder24portrait"
-                else -> "wide"
-            }
+            // Новый тип «Папки» всегда создаётся горизонтальным размером 4×2; старые T_APPS
+            // сохраняют прежний горизонтальный профиль для совместимости.
+            T_FOLDER -> "folder42"
             T_APPS -> "wide"
             T_QR -> "square"
             T_WEATHER -> if (v in listOf(2, 3, 5, 6, 10, 12, 13, 16, 18)) "wide" else "square"

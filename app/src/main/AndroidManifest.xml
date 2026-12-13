@@ -53,7 +53,7 @@
 
         <receiver
             android:name=".FolderWidget"
-            android:label="Моя папка — 2×4"
+            android:label="Папка с приложениями — 4×2"
             android:exported="false">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />

@@ -89,25 +89,38 @@ object WidgetUpdater {
     }
 
     private fun buildFolder(ctx: Context, mgr: AppWidgetManager, id: Int): RemoteViews {
-        // Старый отдельный FolderWidget раньше рисовался своей жёсткой сеткой
-        // из восьми ячеек и вообще не проходил через DrawFolder. Поэтому изменения
-        // 20 вариантов в каталоге не затрагивали уже добавленную пользователем папку.
-        // Отдельный авторский виджет использует портретную компоновку 2×4 с восемью крупными иконками.
-        val rv = RemoteViews(ctx.packageName, R.layout.lib_folder)
+        val rv = RemoteViews(ctx.packageName, R.layout.folder_widget)
         val (wdp, hdp) = sizeDp(ctx, mgr, id)
+        rv.setImageViewBitmap(R.id.bg, background(ctx, id, wdp, hdp, Store.DEF_FOLDER, false))
 
-        // Сохраняем старые настройки фона, цвета и изображения пользователя.
-        val bitmap = background(ctx, id, wdp, hdp, Store.DEF_FOLDER, false)
-        val canvas = android.graphics.Canvas(bitmap)
-        val preset = Store.preset(ctx, id)
-        val variant = if (preset?.type == Library.T_FOLDER) preset.variant else 20
-        val theme = LibRender.theme(ctx, id, Library.T_FOLDER, variant)
-        val q = Q(ctx, id, canvas, bitmap.width.toFloat(), bitmap.height.toFloat(), theme)
-        DrawFolder.draw(q, variant)
-
-        rv.setImageViewBitmap(R.id.lib_bg, bitmap)
-        rv.setOnClickPendingIntent(R.id.lib_root, openApp(ctx, id))
-        bindFolder(ctx, rv, id, variant, wdp, hdp)
+        val pm = ctx.packageManager
+        val apps = Store.apps(ctx, id)
+        var shown = 0
+        for (k in slots.indices) {
+            val pkg = apps.getOrNull(k)
+            val intent = if (pkg == null) null else pm.getLaunchIntentForPackage(pkg)
+            val icon = if (pkg == null) null else try {
+                pm.getApplicationIcon(pkg).toBitmap(96, 96)
+            } catch (_: Exception) {
+                null
+            }
+            if (pkg == null || intent == null || icon == null) {
+                rv.setViewVisibility(slots[k], View.INVISIBLE)
+                continue
+            }
+            shown++
+            rv.setViewVisibility(slots[k], View.VISIBLE)
+            rv.setImageViewBitmap(slots[k], icon)
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            rv.setOnClickPendingIntent(
+                slots[k],
+                PendingIntent.getActivity(
+                    ctx, id * 20 + k, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+            )
+        }
+        rv.setViewVisibility(R.id.hint, if (shown == 0) View.VISIBLE else View.GONE)
+        rv.setOnClickPendingIntent(R.id.root, openApp(ctx, id))
         return rv
     }
 

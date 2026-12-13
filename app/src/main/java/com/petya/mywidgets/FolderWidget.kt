@@ -8,7 +8,7 @@ import android.os.Bundle
 class FolderWidget : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
-        ids.forEach { Store.adoptRestoredWidget(context, it, "standalone_folder"); Store.adoptPending(context, it) }
+        ids.forEach { Store.adoptRestoredWidget(context, it, "standalone_folder") }
         WidgetUpdater.renderFolders(context)
     }
 

@@ -240,10 +240,6 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        // Перерисовываем существующие отдельные папки после обновления APK:
-        // старый Launcher-экземпляр иначе мог продолжать показывать кэшированную
-        // фиксированную сетку, даже если приложение уже содержит новую компоновку.
-        WidgetUpdater.renderFolders(this)
         refreshStatus()
         rebuildList()
     }
@@ -819,7 +815,7 @@ class MainActivity : Activity() {
                         "Приложения" to { appsDialog(id) },
                         "Редактор оформления" to { openWidgetAppearanceEditor(id) }
                     ),
-                    previewRenderer = { LibRender.render(this, 0, Library.T_FOLDER, Store.preset(this, id)?.variant ?: 20, 110, 240) }
+                    previewRenderer = { LibRender.render(this, 0, Library.T_FOLDER, 0, 240, 110) }
                 ),
                 lp(MATCH, WRAP, 10)
             )
@@ -880,7 +876,6 @@ class MainActivity : Activity() {
             }
             val previewSize = when (Library.preferredProfile(type, variant)) {
                 "folder42" -> 240 to 110
-                "folder24portrait" -> 110 to 240
                 "wide" -> 180 to 110
                 "tall" -> 110 to 180
                 else -> 150 to 150
@@ -1090,7 +1085,7 @@ class MainActivity : Activity() {
             b.text = (if (selected) "✓ " else "") + Library.types[i]
             b.isSelected = selected
             b.typeface = Typeface.create("sans-serif", if (selected) Typeface.BOLD else Typeface.NORMAL)
-            styleBtn(b, if (selected) TONE else 0x00000000, if (selected) TONE2 else TONE2, 19)
+            styleBtn(b, if (selected) TONE else alphaOf(TONE, 0.18f), TONE2, 19)
         }
     }
 
@@ -1111,72 +1106,71 @@ class MainActivity : Activity() {
     private fun rebuildGrid() {
         val generation = ++previewGeneration
         gridBox.removeAllViews()
-        if (libType == Library.T_FOLDER) {
-            // Разные пропорции раскладываются каскадом в две колонки без внешних отступов.
-            val tileWidth = ((resources.displayMetrics.widthPixels - dp(40)) / 2).coerceAtLeast(dp(96))
-            val columns = Array(2) { LinearLayout(this).apply { orientation = LinearLayout.VERTICAL } }
-            val heights = intArrayOf(0, 0)
-            for (idx in 0 until Library.VARIANTS) {
-                val profile = Library.preferredProfile(Library.T_FOLDER, idx)
-                val (pw, ph) = when (profile) { "folder42" -> 240 to 110; "folder24portrait" -> 110 to 240; "wide" -> 180 to 110; "tall" -> 110 to 180; else -> 150 to 150 }
-                val tileHeight = (tileWidth * ph.toFloat() / pw.toFloat()).toInt().coerceAtLeast(dp(54))
-                val target = if (heights[0] <= heights[1]) 0 else 1
-                val iv = ImageView(this).apply {
-                    scaleType = ImageView.ScaleType.FIT_XY
-                    contentDescription = "Папка, вариант ${idx + 1}"
-                    setOnClickListener { onPreset(Library.T_FOLDER, idx) }
-                }
-                columns[target].addView(iv, LinearLayout.LayoutParams(MATCH, tileHeight))
-                heights[target] += tileHeight
-                previewExecutor.execute {
-                    if (generation != previewGeneration || isFinishing) return@execute
-                    val bitmap = try { LibRender.render(this, 0, Library.T_FOLDER, idx, pw, ph) } catch (_: Exception) { null }
-                    runOnUiThread {
-                        if (!isFinishing && !isDestroyed && generation == previewGeneration && iv.parent != null) iv.setImageBitmap(bitmap)
-                        else bitmap?.recycle()
-                    }
-                }
-            }
-            val pair = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                addView(columns[0], LinearLayout.LayoutParams(0, WRAP, 1f))
-                addView(columns[1], LinearLayout.LayoutParams(0, WRAP, 1f))
-            }
-            gridBox.addView(pair, LinearLayout.LayoutParams(MATCH, WRAP))
-            return
-        }
-        val gap = dp(10)
+        val gap = 0
         val tw = (resources.displayMetrics.widthPixels - dp(40) - gap) / 2
         if (libType == Library.T_QR) {
             val tile = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
-                background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                    intArrayOf(0xFF8B5CF6.toInt(),0xFF4F46E5.toInt(),0xFF0284C7.toInt())).apply { cornerRadius=dp(24).toFloat() }
-                setOnClickListener { if(libTarget!=0)toast("QR-сканер добавляется отдельно, его нельзя назначить вместо обычного виджета") else pinQrWidget() }
-                addView(ImageView(this@MainActivity).apply { setImageResource(R.drawable.ic_qr_widget);scaleType=ImageView.ScaleType.FIT_CENTER;contentDescription="QR-сканер" },LinearLayout.LayoutParams(dp(76),dp(76)))
-                addView(TextView(this@MainActivity).apply { text="QR-сканер";textSize=14f;setTextColor(Color.WHITE);typeface=Typeface.DEFAULT_BOLD;setPadding(0,dp(8),0,0) })
-            }
-            gridBox.addView(tile,LinearLayout.LayoutParams(tw,tw));return
-        }
-        var v=0
-        while(v<Library.VARIANTS){
-            val line=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
-            for(k in 0 until 2){
-                val idx=v+k;val profile=Library.preferredProfile(libType,idx)
-                val pw=when(profile){"folder42"->240;"folder24portrait"->110;"wide"->180;"tall"->110;else->150}
-                val ph=when(profile){"folder42"->110;"folder24portrait"->240;"wide"->110;"tall"->180;else->150}
-                val height=(tw*ph.toFloat()/pw.toFloat()).toInt()
-                val iv=ImageView(this).apply{scaleType=ImageView.ScaleType.FIT_CENTER;setOnClickListener{onPreset(libType,idx)}}
-                val type=libType
-                previewExecutor.execute{
-                    if(generation!=previewGeneration||isFinishing)return@execute
-                    val bitmap=try{LibRender.render(this,0,type,idx,pw,ph)}catch(_:Exception){null}
-                    runOnUiThread{if(!isFinishing&&!isDestroyed&&generation==previewGeneration&&iv.parent!=null)iv.setImageBitmap(bitmap)else bitmap?.recycle()}
+                background = GradientDrawable(
+                    GradientDrawable.Orientation.TL_BR,
+                    intArrayOf(0xFF8B5CF6.toInt(), 0xFF4F46E5.toInt(), 0xFF0284C7.toInt())
+                ).apply {
+                    cornerRadius = dp(24).toFloat()
                 }
-                line.addView(iv,LinearLayout.LayoutParams(tw,height).apply{if(k==0)rightMargin=gap})
+                setOnClickListener {
+                    if (libTarget != 0) toast("QR-сканер добавляется отдельно, его нельзя назначить вместо обычного виджета")
+                    else pinQrWidget()
+                }
+                addView(ImageView(this@MainActivity).apply {
+                    setImageResource(R.drawable.ic_qr_widget)
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+                    contentDescription = "QR-сканер"
+                }, LinearLayout.LayoutParams(dp(76), dp(76)))
+                addView(TextView(this@MainActivity).apply {
+                    text = "QR-сканер"
+                    textSize = 14f
+                    setTextColor(Color.WHITE)
+                    typeface = Typeface.DEFAULT_BOLD
+                    setPadding(0, dp(8), 0, 0)
+                })
             }
-            gridBox.addView(line,lp(MATCH,WRAP).apply{bottomMargin=gap});v+=2
+            gridBox.addView(tile, LinearLayout.LayoutParams(tw, tw))
+            return
+        }
+        var v = 0
+        while (v < Library.VARIANTS) {
+            val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            for (k in 0 until 2) {
+                val idx = v + k
+                val profile = Library.preferredProfile(libType, idx)
+                // Размер карточки библиотеки обязан иметь то же соотношение сторон,
+                // что и Bitmap из LibRender. Раньше tall-картинка была 110×180,
+                // а её контейнер — tw×1.34tw: FIT_CENTER сжимал её по ширине,
+                // из-за чего вертикальные макеты выглядели уже и имели ложные поля.
+                val previewW = when (profile) { "folder42" -> 240; "wide" -> 180; "tall" -> 110; else -> 150 }
+                val previewH = when (profile) { "folder42" -> 110; "wide" -> 110; "tall" -> 180; else -> 150 }
+                val previewHeight = (tw * previewH.toFloat() / previewW.toFloat()).toInt()
+                val iv = ImageView(this).apply {
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+                    setOnClickListener { onPreset(libType, idx) }
+                }
+                val type = libType
+                previewExecutor.execute {
+                    if (generation != previewGeneration || isFinishing) return@execute
+                    val bitmap = try { LibRender.render(this, 0, type, idx, previewW, previewH) } catch (_: Exception) { null }
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed && generation == previewGeneration && iv.parent != null) {
+                            iv.setImageBitmap(bitmap)
+                        } else {
+                            bitmap?.recycle()
+                        }
+                    }
+                }
+                line.addView(iv, LinearLayout.LayoutParams(tw, previewHeight).apply { if (k == 0) rightMargin = gap })
+            }
+            gridBox.addView(line, lp(MATCH, WRAP).apply { bottomMargin = gap })
+            v += 2
         }
     }
 
@@ -1198,7 +1192,6 @@ class MainActivity : Activity() {
             "wide" -> LibraryWidgetWide::class.java
             "tall" -> LibraryWidgetTall::class.java
             "folder42" -> LibraryWidgetFolder24::class.java
-            "folder24portrait" -> FolderWidget::class.java
             "large" -> LibraryWidgetLarge::class.java
             else -> LibraryWidget::class.java
         }
@@ -1207,7 +1200,6 @@ class MainActivity : Activity() {
             LibraryWidgetLarge::class.java -> "4×4"
             LibraryWidgetTall::class.java -> "2×3"
             LibraryWidgetFolder24::class.java -> "4×2"
-            FolderWidget::class.java -> "2×4"
             else -> "2×2"
         }
         val mgr = AppWidgetManager.getInstance(this)
@@ -1826,20 +1818,17 @@ class MainActivity : Activity() {
         val preset = Store.preset(this, id)
         // Количество мест и отметка крупных значков берутся из реальной схемы.
         val providerName = AppWidgetManager.getInstance(this).getAppWidgetInfo(id)?.provider?.className.orEmpty()
-        val isPortraitFolder = providerName == FolderWidget::class.java.name
-        val isWideFolder = providerName == LibraryWidgetFolder24::class.java.name
-        val folderW = if (isPortraitFolder) 110f else if (isWideFolder) 240f else 180f
-        val folderH = if (isPortraitFolder) 240f else if (isWideFolder) 110f else 120f
+        val isWideFolder = providerName == LibraryWidgetFolder24::class.java.name ||
+            providerName == FolderWidget::class.java.name
+        val folderW = if (isWideFolder) 240f else 180f
+        val folderH = if (isWideFolder) 110f else 120f
         val slotRects = when {
             preset?.type == Library.T_FOLDER -> DrawFolder.layout(preset.variant, folderW, folderH)
             preset?.type == Library.T_APPS -> DrawExtra.appRects(180f, 120f) // старые экземпляры
-            providerName == FolderWidget::class.java.name -> DrawFolder.layout(20, 110f, 240f)
+            providerName == FolderWidget::class.java.name -> DrawFolder.layout(10, 240f, 110f)
             else -> DrawFolder.layout(10, 180f, 120f)
         }
         val maxApps = slotRects.size.coerceAtLeast(1)
-        val isFolderWidget = preset?.type == Library.T_FOLDER || providerName == FolderWidget::class.java.name
-        val iconSizeKey = "folder_icon_size_$id"
-        var iconSizePercent = Store.num(this, iconSizeKey, 100).coerceIn(60, 120)
         val smallestSlot = slotRects.minOfOrNull { it.width() } ?: 0f
         fun isLargeSlot(index: Int): Boolean =
             (slotRects.getOrNull(index)?.width() ?: 0f) > smallestSlot * 1.20f
@@ -1861,25 +1850,6 @@ class MainActivity : Activity() {
 
         fun redraw() {
             box.removeAllViews()
-            if (isFolderWidget) {
-                val sizeLabel = TextView(this).apply { text = "Размер иконок: ${iconSizePercent}%"; textSize = 13f }
-                val sizeSeek = SeekBar(this).apply {
-                    max = 60
-                    progress = iconSizePercent - 60
-                    setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                        override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                            if (!fromUser) return
-                            iconSizePercent = (progress + 60).coerceIn(60, 120)
-                            Store.setNum(this@MainActivity, iconSizeKey, iconSizePercent)
-                            sizeLabel.text = "Размер иконок: ${iconSizePercent}%"
-                        }
-                        override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
-                        override fun onStopTrackingTouch(seekBar: SeekBar?) { WidgetUpdater.render(this@MainActivity) }
-                    })
-                }
-                box.addView(sizeLabel)
-                box.addView(sizeSeek)
-            }
             box.addView(TextView(this).apply {
                 text = "Занято ${sel.size} из $maxApps. Порядок как в виджете."
                 textSize = 13f
