@@ -1106,8 +1106,8 @@ class MainActivity : Activity() {
     private fun rebuildGrid() {
         val generation = ++previewGeneration
         gridBox.removeAllViews()
-        val gap = 0
-        val tw = (resources.displayMetrics.widthPixels - dp(40) - gap) / 2
+        val tileWidth = ((resources.displayMetrics.widthPixels - dp(40)) / 2).coerceAtLeast(dp(96))
+
         if (libType == Library.T_QR) {
             val tile = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -1135,43 +1135,70 @@ class MainActivity : Activity() {
                     setPadding(0, dp(8), 0, 0)
                 })
             }
-            gridBox.addView(tile, LinearLayout.LayoutParams(tw, tw))
+            gridBox.addView(tile, LinearLayout.LayoutParams(tileWidth, tileWidth))
             return
         }
-        var v = 0
-        while (v < Library.VARIANTS) {
-            val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            for (k in 0 until 2) {
-                val idx = v + k
-                val profile = Library.preferredProfile(libType, idx)
-                // Размер карточки библиотеки обязан иметь то же соотношение сторон,
-                // что и Bitmap из LibRender. Раньше tall-картинка была 110×180,
-                // а её контейнер — tw×1.34tw: FIT_CENTER сжимал её по ширине,
-                // из-за чего вертикальные макеты выглядели уже и имели ложные поля.
-                val previewW = when (profile) { "folder42" -> 240; "wide" -> 180; "tall" -> 110; else -> 150 }
-                val previewH = when (profile) { "folder42" -> 110; "wide" -> 110; "tall" -> 180; else -> 150 }
-                val previewHeight = (tw * previewH.toFloat() / previewW.toFloat()).toInt()
-                val iv = ImageView(this).apply {
-                    scaleType = ImageView.ScaleType.FIT_CENTER
-                    setOnClickListener { onPreset(libType, idx) }
+
+        // Разные пропорции раскладываются каскадом в две независимые колонки.
+        // Так короткая карточка не оставляет пустую полосу под собой из-за
+        // соседней высокой карточки, как это происходило при раскладке рядами.
+        val columns = Array(2) { LinearLayout(this).apply { orientation = LinearLayout.VERTICAL } }
+        val columnHeights = intArrayOf(0, 0)
+
+        for (idx in 0 until Library.VARIANTS) {
+            val profile = Library.preferredProfile(libType, idx)
+            val (profileW, profileH) = when (profile) {
+                "folder42" -> 240 to 110
+                "wide" -> 180 to 110
+                "tall" -> 110 to 180
+                else -> 150 to 150
+            }
+
+            // У заметок и счётчика дней вертикальные макеты в каталоге
+            // показываем чуть шире, чтобы миниатюры не выглядели чрезмерно узкими.
+            // Размер добавляемого на рабочий стол виджета не меняется.
+            val (previewW, previewH) = if (
+                (libType == Library.T_NOTE || libType == Library.T_DAYS) && profile == "tall"
+            ) {
+                150 to 180
+            } else {
+                profileW to profileH
+            }
+
+            val previewHeight = (tileWidth * previewH.toFloat() / previewW.toFloat()).toInt()
+            val targetColumn = if (columnHeights[0] <= columnHeights[1]) 0 else 1
+            val iv = ImageView(this).apply {
+                scaleType = ImageView.ScaleType.FIT_XY
+                contentDescription = "${Library.types.getOrNull(Library.typeIds.indexOf(libType)) ?: "Виджет"}, вариант ${idx + 1}"
+                setOnClickListener { onPreset(libType, idx) }
+            }
+            val type = libType
+            previewExecutor.execute {
+                if (generation != previewGeneration || isFinishing) return@execute
+                val bitmap = try {
+                    LibRender.render(this, 0, type, idx, previewW, previewH)
+                } catch (_: Exception) {
+                    null
                 }
-                val type = libType
-                previewExecutor.execute {
-                    if (generation != previewGeneration || isFinishing) return@execute
-                    val bitmap = try { LibRender.render(this, 0, type, idx, previewW, previewH) } catch (_: Exception) { null }
-                    runOnUiThread {
-                        if (!isFinishing && !isDestroyed && generation == previewGeneration && iv.parent != null) {
-                            iv.setImageBitmap(bitmap)
-                        } else {
-                            bitmap?.recycle()
-                        }
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed && generation == previewGeneration && iv.parent != null) {
+                        iv.setImageBitmap(bitmap)
+                    } else {
+                        bitmap?.recycle()
                     }
                 }
-                line.addView(iv, LinearLayout.LayoutParams(tw, previewHeight).apply { if (k == 0) rightMargin = gap })
             }
-            gridBox.addView(line, lp(MATCH, WRAP).apply { bottomMargin = gap })
-            v += 2
+
+            columns[targetColumn].addView(iv, LinearLayout.LayoutParams(MATCH, previewHeight))
+            columnHeights[targetColumn] += previewHeight
         }
+
+        val pair = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(columns[0], LinearLayout.LayoutParams(0, WRAP, 1f))
+            addView(columns[1], LinearLayout.LayoutParams(0, WRAP, 1f))
+        }
+        gridBox.addView(pair, LinearLayout.LayoutParams(MATCH, WRAP))
     }
 
     private fun onPreset(type: Int, variant: Int) {
