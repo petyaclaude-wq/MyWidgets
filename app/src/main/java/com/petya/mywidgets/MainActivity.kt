@@ -103,6 +103,8 @@ class MainActivity : Activity() {
     private var wallpaperColor = DEF_WALLPAPER
     private var colorMode = COLOR_MODE_SEPARATE
     private var appWallpaperBitmap: Bitmap? = null
+    private var wallpaperStyle = BackdropView.STYLE_SAMPLE
+    private val wallpaperStylePreviews = mutableListOf<BackdropPreviewView>()
     private val colorModeButtons = mutableListOf<Button>()
     private var wallpaperPickerView: ColorPickerView? = null
     private var buttonPickerView: ColorPickerView? = null
@@ -129,6 +131,7 @@ class MainActivity : Activity() {
             floatArrayOf(legacyHsv[0], legacyHsv[1] * 0.08f, legacyHsv[2])
         )
         wallpaperColor = Store.num(this, "ui_wallpaper_color", legacyWallpaper)
+        wallpaperStyle = Store.num(this, "ui_wallpaper_style", BackdropView.STYLE_SAMPLE)
         colorMode = Store.num(this, "ui_color_mode", COLOR_MODE_SEPARATE)
             .coerceIn(COLOR_MODE_WALLPAPER, COLOR_MODE_BUTTONS)
         glassOn = Store.num(this, "ui_glass_on", 0) == 1
@@ -227,6 +230,7 @@ class MainActivity : Activity() {
         setContentView(rootView)
         appWallpaperBitmap = loadAppWallpaper()
         backdrop.setWallpaper(appWallpaperBitmap)
+        backdrop.setStyle(wallpaperStyle)
         backdrop.set(BG, glassOn, glassPct / 100f, glassBlur.toFloat())
         selectTab(0)
         tintControls()
@@ -362,8 +366,10 @@ class MainActivity : Activity() {
         computeTheme()
         updateSystemBars()
         backdrop.setWallpaper(appWallpaperBitmap)
+        backdrop.setStyle(wallpaperStyle)
         backdrop.set(BG, glassOn, glassPct / 100f, glassBlur.toFloat())
         restyle(rootView, oi, os)
+        refreshWallpaperStylePreviews()
         styleChips()
         selectTab(currentTab)
         tintControls()
@@ -383,6 +389,14 @@ class MainActivity : Activity() {
         if (tg == "card") v.background = cardDrawable()
         if (tg == "bar") v.background = cardDrawable(30)
         if (v is ViewGroup) for (i in 0 until v.childCount) restyle(v.getChildAt(i), oi, os)
+    }
+
+    private fun refreshWallpaperStylePreviews() {
+        wallpaperStylePreviews.forEach { preview ->
+            preview.tintColor = wallpaperColor
+            preview.isSelected = preview.style == wallpaperStyle
+            preview.invalidate()
+        }
     }
 
     private fun refreshColorModeButtons() {
@@ -530,7 +544,57 @@ class MainActivity : Activity() {
         wallpaperResetButton = wallpaperReset
         p.addView(wallpaperReset, lp(MATCH, WRAP, 6))
 
-        p.addView(btn("Выбрать свои обои") { appWallpaperDialog() }, lp(MATCH, WRAP, 8))
+        p.addView(label("Рисунок фона"))
+        p.addView(TextView(this).apply {
+            text = "Выбери фактуру интерфейса. Цвет обоев будет менять её оттенок, сохраняя рельеф и линии."
+            textSize = 12f
+            setTextColor(SUB)
+            setPadding(dp(2), dp(3), dp(2), dp(7))
+        })
+        wallpaperStylePreviews.clear()
+        val styleGrid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val styleEntries = listOf(
+            BackdropView.STYLE_SAMPLE to "Образец",
+            BackdropView.STYLE_TOPO to "Рельеф №1",
+            BackdropView.STYLE_CARBON to "Техно №4",
+            BackdropView.STYLE_FACETS to "Грани №6"
+        )
+        for (pair in styleEntries.chunked(2)) {
+            val styleRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            for ((style, caption) in pair) {
+                val tile = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER_HORIZONTAL
+                    background = cardDrawable(14)
+                    tag = "wallpaper_style_tile"
+                    setPadding(dp(5), dp(5), dp(5), dp(7))
+                    isClickable = true
+                    isFocusable = true
+                    setOnClickListener {
+                        wallpaperStyle = style
+                        Store.setNum(this@MainActivity, "ui_wallpaper_style", style)
+                        applyTheme()
+                        toast("Фон: $caption")
+                    }
+                }
+                val preview = BackdropPreviewView(this, style, wallpaperColor)
+                wallpaperStylePreviews.add(preview)
+                tile.addView(preview, LinearLayout.LayoutParams(MATCH, dp(88)))
+                tile.addView(TextView(this).apply {
+                    text = caption
+                    textSize = 12f
+                    gravity = Gravity.CENTER
+                    setTextColor(INK)
+                    setPadding(0, dp(5), 0, 0)
+                }, lp(MATCH, WRAP, 0))
+                styleRow.addView(tile, LinearLayout.LayoutParams(0, WRAP, 1f).apply {
+                    if (style != pair.first().first) leftMargin = dp(7)
+                })
+            }
+            styleGrid.addView(styleRow, lp(MATCH, WRAP, 6))
+        }
+        p.addView(styleGrid, lp(MATCH, WRAP, 2))
+        p.addView(btn("Загрузить своё изображение") { appWallpaperDialog() }, lp(MATCH, WRAP, 8))
 
         p.addView(label("Цвет кнопок"))
         val buttonPicker = ColorPickerView(this).apply { selectedColor = uiColor }
@@ -1634,6 +1698,8 @@ class MainActivity : Activity() {
                 } else {
                     appWallpaperFile().delete()
                     appWallpaperBitmap = null
+                    wallpaperStyle = BackdropView.STYLE_SAMPLE
+                    Store.setNum(this@MainActivity, "ui_wallpaper_style", wallpaperStyle)
                     applyTheme()
                     toast("Изображение убрано")
                 }
@@ -1679,8 +1745,10 @@ class MainActivity : Activity() {
                     }
                     runOnUiThread {
                         appWallpaperBitmap = bitmap
+                        wallpaperStyle = BackdropView.STYLE_CUSTOM
+                        Store.setNum(this, "ui_wallpaper_style", wallpaperStyle)
                         applyTheme()
-                        toast("Обои установлены")
+                        toast("Изображение установлено")
                     }
                 } catch (e: Exception) {
                     runOnUiThread { toast("Не удалось установить обои: ${e.message ?: "ошибка"}") }
