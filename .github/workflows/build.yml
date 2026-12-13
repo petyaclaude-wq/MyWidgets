@@ -4,6 +4,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      release_version:
+        description: "Версия приложения для официального релиза (например, 2.7.0)"
+        required: true
+        default: "2.7.0"
 
 jobs:
   build:
@@ -15,18 +20,15 @@ jobs:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-java@v4
-        if: ${{ !contains(github.event.head_commit.message, '[release-cleanup]') }}
         with:
           distribution: temurin
           java-version: 17
 
       - uses: gradle/actions/setup-gradle@v4
-        if: ${{ !contains(github.event.head_commit.message, '[release-cleanup]') }}
         with:
           gradle-version: 8.7
 
       - name: Restore signing key
-        if: ${{ !contains(github.event.head_commit.message, '[release-cleanup]') }}
         env:
           SIGNING_KEY_BASE64: ${{ secrets.SIGNING_KEY_BASE64 }}
           KS_PASSWORD: ${{ secrets.KS_PASSWORD }}
@@ -44,38 +46,32 @@ jobs:
           chmod 600 app/mywidgets-release.jks
 
       - name: Build signed APK
-        if: ${{ !contains(github.event.head_commit.message, '[release-cleanup]') }}
         env:
           KS_FILE: mywidgets-release.jks
           KS_PASSWORD: ${{ secrets.KS_PASSWORD }}
           KS_KEY_PASSWORD: ${{ secrets.KS_KEY_PASSWORD }}
           KS_ALIAS: ${{ secrets.KS_ALIAS }}
-        run: gradle assembleRelease -PversionCode=${{ github.run_number }}
+          APP_VERSION: ${{ github.event.inputs.release_version || '2.7.0' }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$APP_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Invalid app version: $APP_VERSION" >&2
+            exit 1
+          fi
+          gradle assembleRelease -PversionCode=${{ github.run_number }} -PappVersion="$APP_VERSION"
 
       - name: Rename APK
-        if: ${{ !contains(github.event.head_commit.message, '[release-cleanup]') }}
         run: cp app/build/outputs/apk/release/app-release.apk MyWidgets.apk
 
-      - name: Publish release
-        if: ${{ !contains(github.event.head_commit.message, '[release-cleanup]') }}
+      - name: Publish official release
+        if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[official-release]')
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: build-${{ github.run_number }}
-          name: Сборка ${{ github.run_number }}
+          tag_name: v${{ github.event.inputs.release_version || '2.7.0' }}-build-${{ github.run_number }}
+          name: My Widgets v${{ github.event.inputs.release_version || '2.7.0' }}
+          body_path: CHANGELOG.md
           files: MyWidgets.apk
 
       - name: Remove signing key
-        if: always() && !contains(github.event.head_commit.message, '[release-cleanup]')
+        if: always()
         run: rm -f app/mywidgets-release.jks
-
-      - name: Remove temporary technical release
-        if: contains(github.event.head_commit.message, '[release-cleanup]')
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          release_id="$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/build-106" --jq .id)"
-          if [ -n "$release_id" ]; then
-            echo "Deleting temporary release build-106 ($release_id)"
-            gh api --method DELETE "repos/${GITHUB_REPOSITORY}/releases/${release_id}"
-          fi

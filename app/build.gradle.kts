@@ -3,6 +3,8 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+val appVersion = (project.findProperty("appVersion") as String?) ?: "2.7.0"
+
 android {
     namespace = "com.petya.mywidgets"
     compileSdk = 34
@@ -13,7 +15,7 @@ android {
         targetSdk = 34
         val vc = (project.findProperty("versionCode") as String?)?.toInt() ?: 1
         versionCode = vc
-        versionName = "2.6.0"
+        versionName = appVersion
     }
 
     signingConfigs {
