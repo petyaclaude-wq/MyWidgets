@@ -92,6 +92,10 @@ object WidgetUpdater {
         val rv = RemoteViews(ctx.packageName, R.layout.folder_widget)
         val (wdp, hdp) = sizeDp(ctx, mgr, id)
         rv.setImageViewBitmap(R.id.bg, background(ctx, id, wdp, hdp, Store.DEF_FOLDER, false))
+        val iconSize = Store.num(ctx, "folder_icon_size_$id", 100).coerceIn(60, 120)
+        val insetDp = ((100 - iconSize) * 0.20f + 2f).coerceIn(0f, 10f)
+        val insetPx = (insetDp * ctx.resources.displayMetrics.density + 0.5f).toInt()
+        for (slot in slots) rv.setViewPadding(slot, insetPx, insetPx, insetPx, insetPx)
 
         val pm = ctx.packageManager
         val apps = Store.apps(ctx, id)

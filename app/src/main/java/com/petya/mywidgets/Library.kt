@@ -196,9 +196,13 @@ object Library {
     fun preferredProfile(type: Int, variant: Int): String {
         val v = variant.coerceIn(0, VARIANTS - 1)
         return when (type) {
-            // Новый тип «Папки» всегда создаётся горизонтальным размером 4×2; старые T_APPS
-            // сохраняют прежний горизонтальный профиль для совместимости.
-            T_FOLDER -> "folder42"
+            // Профиль выбирается по форме, чтобы композиция не сжималась.
+            T_FOLDER -> when (v) {
+                2, 16, 19 -> "tall"
+                0, 4, 7, 17 -> "square"
+                10 -> "folder42"
+                else -> "wide"
+            }
             T_APPS -> "wide"
             T_QR -> "square"
             T_WEATHER -> if (v in listOf(2, 3, 5, 6, 10, 12, 13, 16, 18)) "wide" else "square"

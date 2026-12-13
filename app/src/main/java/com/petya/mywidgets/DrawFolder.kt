@@ -1,154 +1,58 @@
 package com.petya.mywidgets
-
 import android.graphics.RectF
 import kotlin.math.min
 
-/** Папки с приложениями, 20 разных раскладок. Иконки рисуются в картинку, нажатия вешаются на сетку поверх. */
+/** 20 компоновок папок. Вариант 10 - исходная авторская папка пользователя. */
 object DrawFolder {
-
-    private val SAMPLE = intArrayOf(
-        0xFFFB7185.toInt(), 0xFF60A5FA.toInt(), 0xFF34D399.toInt(), 0xFFFBBF24.toInt(),
-        0xFFA78BFA.toInt(), 0xFFF472B6.toInt(), 0xFF22D3EE.toInt(), 0xFFF97316.toInt()
-    )
-
-    private fun cell(cx: Float, cy: Float, s: Float) = RectF(cx - s / 2, cy - s / 2, cx + s / 2, cy + s / 2)
-
-    private fun grid(l: Float, t: Float, r: Float, b: Float, cols: Int, rows: Int, fill: Float): List<RectF> {
-        val cw = (r - l) / cols
-        val ch = (b - t) / rows
-        val s = min(cw, ch) * (fill * 1.10f).coerceAtMost(0.92f)
-        val out = ArrayList<RectF>()
-        for (i in 0 until rows) for (j in 0 until cols) out.add(cell(l + cw * (j + 0.5f), t + ch * (i + 0.5f), s))
-        return out
+    private val SAMPLE=intArrayOf(0xFFFB7185.toInt(),0xFF60A5FA.toInt(),0xFF34D399.toInt(),0xFFFBBF24.toInt(),0xFFA78BFA.toInt(),0xFFF472B6.toInt(),0xFF22D3EE.toInt(),0xFFF97316.toInt())
+    private fun cell(cx:Float,cy:Float,side:Float)=RectF(cx-side/2f,cy-side/2f,cx+side/2f,cy+side/2f)
+    private fun at(w:Float,h:Float,x:Float,y:Float,side:Float)=cell(w*x,h*y,min(w,h)*side)
+    private fun grid(l:Float,t:Float,r:Float,b:Float,cols:Int,rows:Int,fill:Float):List<RectF>{
+        val cw=(r-l)/cols;val ch=(b-t)/rows;val s=min(cw,ch)*(fill*1.10f).coerceAtMost(.92f)
+        val out=ArrayList<RectF>();for(i in 0 until rows)for(j in 0 until cols)out.add(cell(l+cw*(j+.5f),t+ch*(i+.5f),s));return out
     }
-
-    /** Места иконок в пикселях. Порядок = порядок выбранных приложений. */
-    fun layout(v: Int, w: Float, h: Float): List<RectF> {
-        val m = min(w, h)
-        val pad = m * 0.09f
-        val cx = w / 2f
-        val cy = h / 2f
-        return when (v) {
-            // Авторская компоновка по наброску: две крупные иконки слева,
-            // восемь компактных справа. Все десять позиций имеют отдельные hit-area.
-            10 -> {
-                if (w > h * 1.12f) {
-                    // Закреплённый альбомный профиль папки: 4 колонки × 2 ряда.
-                    // Порядок ячеек — слева направо, затем следующий ряд.
-                    grid(w * 0.05f, h * 0.08f, w * 0.95f, h * 0.92f, 4, 2, 0.78f)
-                } else {
-                    val big = min(h * 0.36f, w * 0.21f)
-                    // Между тремя рядами нужны физические промежутки, а не соприкасающиеся
-                    // квадратные иконки (при широком профиле прежний размер был 0.25h).
-                    val small = min(h * 0.20f, w * 0.12f)
-                    val left = w * 0.17f
-                    val rightStart = w * 0.39f
-                    val rightEnd = w * 0.88f
-                    val xs = (0..2).map { rightStart + (rightEnd-rightStart) * it / 2f }
-                    val ys = listOf(h*0.25f, h*0.50f, h*0.75f)
-                    val bottomXs = listOf(w * 0.52f, w * 0.76f)
-                    listOf(cell(left, h*0.28f, big), cell(left, h*0.72f, big)) +
-                        listOf(cell(xs[0],ys[0],small),cell(xs[1],ys[0],small),cell(xs[2],ys[0],small),
-                            cell(xs[0],ys[1],small),cell(xs[1],ys[1],small),cell(xs[2],ys[1],small),
-                            cell(bottomXs[0],ys[2],small),cell(bottomXs[1],ys[2],small))
-                }
+    fun layout(v:Int,w:Float,h:Float):List<RectF>{
+        val m=min(w,h);return when(v.coerceIn(0,19)){
+            0->listOf(at(w,h,.34f,.34f,.30f),at(w,h,.66f,.34f,.30f),at(w,h,.34f,.66f,.30f),at(w,h,.66f,.66f,.30f))
+            1->(0..3).map{at(w,h,.16f+it*.2267f,.50f,.34f)}
+            2->(0..3).map{at(w,h,.50f,.17f+it*.22f,.33f)}
+            3->listOf(at(w,h,.18f,.30f,.32f),at(w,h,.39f,.70f,.32f),at(w,h,.61f,.70f,.32f),at(w,h,.83f,.70f,.32f))
+            4->listOf(at(w,h,.35f,.35f,.29f),at(w,h,.65f,.35f,.29f),at(w,h,.35f,.65f,.29f),at(w,h,.65f,.65f,.29f))
+            5->listOf(at(w,h,.27f,.34f,.29f),at(w,h,.73f,.34f,.29f),at(w,h,.27f,.66f,.29f),at(w,h,.73f,.66f,.29f))
+            6->listOf(at(w,h,.25f,.50f,.43f),at(w,h,.50f,.50f,.43f),at(w,h,.75f,.50f,.43f))
+            7->listOf(at(w,h,.50f,.27f,.30f),at(w,h,.27f,.50f,.30f),at(w,h,.73f,.50f,.30f),at(w,h,.50f,.73f,.30f))
+            8->listOf(at(w,h,.25f,.23f,.29f),at(w,h,.25f,.74f,.29f),at(w,h,.50f,.74f,.29f),at(w,h,.75f,.74f,.29f))
+            9->listOf(at(w,h,.28f,.50f,.48f),at(w,h,.73f,.31f,.27f),at(w,h,.73f,.69f,.27f))
+            // Авторская компоновка пользователя сохранена без смены схемы.
+            10->if(w>h*1.12f)grid(w*.05f,h*.08f,w*.95f,h*.92f,4,2,.78f) else{
+                val big=min(h*.36f,w*.21f);val small=min(h*.20f,w*.12f);val left=w*.17f
+                val xs=(0..2).map{w*.39f+(w*.88f-w*.39f)*it/2f};val ys=listOf(h*.25f,h*.50f,h*.75f);val bx=listOf(w*.52f,w*.76f)
+                listOf(cell(left,h*.28f,big),cell(left,h*.72f,big))+listOf(cell(xs[0],ys[0],small),cell(xs[1],ys[0],small),cell(xs[2],ys[0],small),cell(xs[0],ys[1],small),cell(xs[1],ys[1],small),cell(xs[2],ys[1],small),cell(bx[0],ys[2],small),cell(bx[1],ys[2],small))
             }
-            11 -> grid(pad, pad, w-pad, h-pad, 5, 2, 0.66f)
-            12 -> grid(pad, h*0.16f, w-pad, h*0.84f, 4, 2, 0.72f)
-            13 -> grid(w*0.12f, h*0.14f, w*0.88f, h*0.86f, 3, 3, 0.64f)
-            14 -> {
-                val side = min(w*0.23f, h*0.34f)
-                listOf(cell(w*.25f,h*.28f,side),cell(w*.75f,h*.28f,side),
-                    cell(w*.25f,h*.72f,side),cell(w*.75f,h*.72f,side))
-            }
-            15 -> grid(w*0.08f,h*0.18f,w*0.92f,h*0.82f,5,1,0.72f)
-            16 -> (0 until 8).map { val angle = -90f + it*45f; val p = pol(cx,cy,m*.34f,angle); cell(p.x,p.y,m*.19f) }
-            17 -> grid(w*.06f,h*.14f,w*.94f,h*.86f,4,2,0.70f)
-            18 -> {
-                val side=min(w*.24f,h*.32f)
-                listOf(cell(w*.22f,h*.25f,side),cell(w*.50f,h*.25f,side),cell(w*.78f,h*.25f,side),
-                    cell(w*.22f,h*.75f,side),cell(w*.50f,h*.75f,side),cell(w*.78f,h*.75f,side))
-            }
-            19 -> grid(w*.10f,h*.12f,w*.90f,h*.88f,3,3,0.58f)
-            0 -> {
-                val gap = pad * 0.6f
-                val lw = (w - 2 * pad) * 0.33f
-                grid(pad, pad, pad + lw, h - pad, 1, 2, 0.82f) +
-                    grid(pad + lw + gap, pad, w - pad, h - pad, 3, 3, 0.72f)
-            }
-            1 -> grid(pad, pad, w - pad, h - pad, 4, 2, 0.74f)
-            2 -> grid(pad, pad, w - pad, h - pad, 3, 3, 0.72f)
-            3 -> grid(pad, pad, w - pad, h - pad, 2, 2, 0.78f)
-            4 -> grid(pad, h * 0.28f, w - pad, h * 0.72f, 5, 1, 0.78f)
-            5 -> grid(pad, pad, w / 2f, h - pad, 1, 1, 0.9f) + grid(w / 2f, pad, w - pad, h - pad, 2, 2, 0.72f)
-            6 -> (0 until 8).map { val p = pol(cx, cy, m * 0.33f, it * 45f); cell(p.x, p.y, m * 0.2f) }
-            7 -> {
-                // Диагональная композиция из трёх иконок. Раньше стороны были 0.46m,
-                // а центры отстояли лишь на 0.28m по диагонали — иконки перекрывали
-                // друг друга. Уменьшаем их и раздвигаем, сохраняя общий ритм макета.
-                val side = m * 0.30f
-                listOf(
-                    cell(cx - m * 0.28f, cy - m * 0.28f, side),
-                    cell(cx, cy, side),
-                    cell(cx + m * 0.28f, cy + m * 0.28f, side)
-                )
-            }
-            8 -> grid(w * 0.2f, h * 0.2f, w * 0.8f, h * 0.8f, 3, 3, 0.8f)
-            else -> {
-                val s = m * 0.27f
-                listOf(
-                    cell(cx - m * 0.15f, cy - m * 0.27f, s), cell(cx + m * 0.15f, cy - m * 0.27f, s),
-                    cell(cx - m * 0.3f, cy, s), cell(cx, cy, s), cell(cx + m * 0.3f, cy, s),
-                    cell(cx - m * 0.15f, cy + m * 0.27f, s), cell(cx + m * 0.15f, cy + m * 0.27f, s)
-                )
-            }
+            11->listOf(at(w,h,.23f,.25f,.28f),at(w,h,.23f,.70f,.28f),at(w,h,.50f,.70f,.28f),at(w,h,.77f,.70f,.28f))
+            12->listOf(at(w,h,.37f,.29f,.27f),at(w,h,.68f,.29f,.27f),at(w,h,.20f,.72f,.27f),at(w,h,.50f,.72f,.27f),at(w,h,.80f,.72f,.27f))
+            13->listOf(at(w,h,.50f,.50f,.25f),at(w,h,.50f,.20f,.24f),at(w,h,.80f,.50f,.24f),at(w,h,.50f,.80f,.24f),at(w,h,.20f,.50f,.24f))
+            14->listOf(at(w,h,.25f,.34f,.29f),at(w,h,.50f,.34f,.29f),at(w,h,.75f,.34f,.29f),at(w,h,.50f,.72f,.29f))
+            15->listOf(at(w,h,.50f,.50f,.38f),at(w,h,.22f,.24f,.22f),at(w,h,.78f,.24f,.22f),at(w,h,.22f,.76f,.22f),at(w,h,.78f,.76f,.22f))
+            16->listOf(at(w,h,.34f,.23f,.28f),at(w,h,.66f,.23f,.28f),at(w,h,.34f,.50f,.28f),at(w,h,.66f,.50f,.28f),at(w,h,.34f,.77f,.28f),at(w,h,.66f,.77f,.28f))
+            17->listOf(at(w,h,.22f,.30f,.25f),at(w,h,.50f,.20f,.25f),at(w,h,.78f,.30f,.25f),at(w,h,.22f,.70f,.25f),at(w,h,.50f,.80f,.25f),at(w,h,.78f,.70f,.25f))
+            18->listOf(at(w,h,.50f,.20f,.25f),at(w,h,.79f,.42f,.25f),at(w,h,.68f,.77f,.25f),at(w,h,.32f,.77f,.25f),at(w,h,.21f,.42f,.25f))
+            else->listOf(at(w,h,.18f,.25f,.25f),at(w,h,.42f,.25f,.25f),at(w,h,.66f,.25f,.25f),at(w,h,.34f,.67f,.25f),at(w,h,.58f,.67f,.25f),at(w,h,.82f,.67f,.25f))
         }
     }
-
-    fun draw(q: Q, v: Int) {
-        val rects = layout(v, q.w, q.h)
-        val c = q.c
-        val fg = q.t.fg
-        val m = q.m
-        val pm = q.ctx.packageManager
-        val apps = if (q.id == 0) emptyList() else Store.apps(q.ctx, q.id)
-        val plate = fillP(alphaOf(fg, 0.09f))
-
-        when (v) {
-            1, 3 -> for (r in rects) {
-                val e = r.width() * 0.14f
-                c.rrect(r.left - e, r.top - e, r.right + e, r.bottom + e, r.width() * 0.34f, plate)
-            }
-            2, 9 -> for (r in rects) c.drawCircle(r.centerX(), r.centerY(), r.width() * 0.66f, plate)
-            4 -> if (rects.isNotEmpty()) {
-                val e = m * 0.06f
-                val top = rects[0].top - e
-                val bot = rects[0].bottom + e
-                c.rrect(rects.first().left - e, top, rects.last().right + e, bot, (bot - top) / 2f, fillP(alphaOf(fg, 0.12f)))
-            }
-            6 -> c.drawCircle(q.cx, q.cy, m * 0.33f, strokeP(alphaOf(fg, 0.12f), m * 0.012f))
-            8 -> c.rrect(q.w * 0.12f, q.h * 0.12f, q.w * 0.88f, q.h * 0.88f, m * 0.16f, fillP(alphaOf(fg, 0.12f)))
+    fun draw(q:Q,v:Int){
+        val raw=layout(v,q.w,q.h);val scale=if(q.id==0)1f else Store.num(q.ctx,"folder_icon_size_${q.id}",100).coerceIn(60,120)/100f
+        val rects=raw.map{r->val rw=r.width()*scale;val rh=r.height()*scale;RectF(r.centerX()-rw/2f,r.centerY()-rh/2f,r.centerX()+rw/2f,r.centerY()+rh/2f)}
+        val c=q.c;val fg=q.t.fg;val m=q.m;val pm=q.ctx.packageManager;val apps=if(q.id==0)emptyList()else Store.apps(q.ctx,q.id);val plate=fillP(alphaOf(fg,.09f))
+        when(v){
+            0,4,7,17->for(r in rects){val e=r.width()*.07f;c.rrect(r.left-e,r.top-e,r.right+e,r.bottom+e,r.width()*.30f,plate)}
+            5->c.drawLine(q.w*.50f,q.h*.18f,q.w*.50f,q.h*.82f,strokeP(alphaOf(fg,.18f),m*.012f))
+            6->if(rects.isNotEmpty()){val e=m*.06f;c.rrect(rects.first().left-e,rects.first().top-e,rects.last().right+e,rects.last().bottom+e,m*.22f,fillP(alphaOf(fg,.10f)))}
         }
-
-        for ((k, r) in rects.withIndex()) {
-            val pkg = apps.getOrNull(k)
-            var drawn = false
-            if (pkg != null) {
-                try {
-                    val d = pm.getApplicationIcon(pkg)
-                    d.setBounds(r.left.toInt(), r.top.toInt(), r.right.toInt(), r.bottom.toInt())
-                    d.draw(c)
-                    drawn = true
-                } catch (_: Exception) {
-                }
-            }
-            if (!drawn) {
-                val col = if (q.id == 0) SAMPLE[k % SAMPLE.size] else alphaOf(fg, 0.1f)
-                c.rrect(r.left, r.top, r.right, r.bottom, r.width() * 0.24f, fillP(col))
-            }
+        for((k,r)in rects.withIndex()){val pkg=apps.getOrNull(k);var drawn=false
+            if(pkg!=null)try{val d=pm.getApplicationIcon(pkg);d.setBounds(r.left.toInt(),r.top.toInt(),r.right.toInt(),r.bottom.toInt());d.draw(c);drawn=true}catch(_:Exception){}
+            if(!drawn){val col=if(q.id==0)SAMPLE[k%SAMPLE.size]else alphaOf(fg,.10f);c.rrect(r.left,r.top,r.right,r.bottom,r.width()*.24f,fillP(col))}
         }
-        if (q.id != 0 && apps.isEmpty()) {
-            c.txt("Выбери приложения", q.cx, q.h - m * 0.05f, textP(alphaOf(fg, 0.6f), m * 0.065f))
-        }
+        if(q.id!=0&&apps.isEmpty())c.txt("Выбери приложения",q.cx,q.h-m*.05f,textP(alphaOf(fg,.6f),m*.065f))
     }
 }
