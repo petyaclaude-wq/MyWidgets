@@ -15,15 +15,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      if: ${{ !contains(github.event.head_commit.message, '[release-cleanup]') }}
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 17
 
+      if: ${{ !contains(github.event.head_commit.message, '[release-cleanup]') }}
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.7
 
+      if: ${{ !contains(github.event.head_commit.message, '[release-cleanup]') }}
       - name: Restore signing key
         env:
           SIGNING_KEY_BASE64: ${{ secrets.SIGNING_KEY_BASE64 }}
@@ -41,6 +44,7 @@ jobs:
           printf '%s' "$SIGNING_KEY_BASE64" | base64 --decode > app/mywidgets-release.jks
           chmod 600 app/mywidgets-release.jks
 
+      if: ${{ !contains(github.event.head_commit.message, '[release-cleanup]') }}
       - name: Build signed APK
         env:
           KS_FILE: mywidgets-release.jks
@@ -49,9 +53,11 @@ jobs:
           KS_ALIAS: ${{ secrets.KS_ALIAS }}
         run: gradle assembleRelease -PversionCode=${{ github.run_number }}
 
+      if: ${{ !contains(github.event.head_commit.message, '[release-cleanup]') }}
       - name: Rename APK
         run: cp app/build/outputs/apk/release/app-release.apk MyWidgets.apk
 
+      if: ${{ !contains(github.event.head_commit.message, '[release-cleanup]') }}
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
@@ -60,5 +66,18 @@ jobs:
           files: MyWidgets.apk
 
       - name: Remove signing key
-        if: always()
+        if: always() && !contains(github.event.head_commit.message, '[release-cleanup]')
         run: rm -f app/mywidgets-release.jks
+
+      - name: Remove duplicate releases
+        if: contains(github.event.head_commit.message, '[release-cleanup]')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          release_ids="479899835 479899995 479898928 479898206 479874330 479861967 479861881 479860124 479860181 479827145 479827167 479827312 479827640 479824755 479823559 479814140 479814661 479814867 479765600 479765573 479752095"
+          for release_id in $release_ids; do
+            echo "Deleting duplicate release ID $release_id"
+            gh api --method DELETE "repos/${GITHUB_REPOSITORY}/releases/${release_id}"
+          done
+          echo "Deleted $(wc -w <<< "$release_ids") duplicate releases."
