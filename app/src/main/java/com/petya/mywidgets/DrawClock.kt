@@ -32,30 +32,30 @@ object DrawClock {
                 val l2 = q.cx + gap / 2
                 c.rrect(l1, top, l1 + tw, top + th, th * 0.18f, fillP(acc))
                 c.rrect(l2, top, l2 + tw, top + th, th * 0.18f, fillP(alphaOf(acc, 0.75f)))
-                c.txt(hh, l1 + tw / 2, top + th / 2, textP(white, th * 0.7f, 3))
-                c.txt(mm, l2 + tw / 2, top + th / 2, textP(white, th * 0.7f, 3))
-                c.txt(date, q.cx, q.h * 0.82f, textP(dim, m * 0.085f))
+                c.txt(hh, l1 + tw / 2, top + th / 2, textP(white, min(th * 0.7f, tw * 0.58f), 3), tw * 0.86f)
+                c.txt(mm, l2 + tw / 2, top + th / 2, textP(white, min(th * 0.7f, tw * 0.58f), 3), tw * 0.86f)
+                c.txt(date, q.cx, q.h * 0.82f, textP(dim, m * 0.085f), q.w * 0.92f)
             }
             1 -> { // крупное время и дата
                 val s = min(q.w * 0.3f, q.h * 0.42f)
-                c.txt("$hh:$mm", q.cx, q.h * 0.42f, textP(fg, s, 1))
-                c.txt(date, q.cx, q.h * 0.74f, textP(dim, m * 0.09f))
+                c.txt("$hh:$mm", q.cx, q.h * 0.42f, textP(fg, s, 1), q.w * 0.90f)
+                c.txt(date, q.cx, q.h * 0.74f, textP(dim, m * 0.09f), q.w * 0.90f)
             }
             2 -> { // час над минутой, прижато влево
                 val s = q.h * 0.4f
-                c.txt(hh, q.w * 0.1f, q.h * 0.3f, textP(fg, s, 3, Paint.Align.LEFT))
-                c.txt(mm, q.w * 0.1f, q.h * 0.72f, textP(acc, s, 3, Paint.Align.LEFT))
+                c.txt(hh, q.w * 0.1f, q.h * 0.3f, textP(fg, s, 3, Paint.Align.LEFT), q.w * 0.78f)
+                c.txt(mm, q.w * 0.1f, q.h * 0.72f, textP(acc, s, 3, Paint.Align.LEFT), q.w * 0.78f)
                 c.txt("${DAYS_SHORT[dow]}", q.w * 0.9f, q.h * 0.12f, textP(dim, m * 0.1f, 2, Paint.Align.RIGHT))
             }
             3 -> { // время и прогресс дня
-                c.txt("$hh:$mm", q.cx, q.h * 0.34f, textP(fg, min(q.w * 0.26f, q.h * 0.36f), 2))
+                c.txt("$hh:$mm", q.cx, q.h * 0.34f, textP(fg, min(q.w * 0.26f, q.h * 0.36f), 2), q.w * 0.90f)
                 val bw = q.w * 0.76f
                 val bh = m * 0.06f
                 val l = q.cx - bw / 2
                 val t = q.h * 0.66f
                 c.rrect(l, t, l + bw, t + bh, bh / 2, fillP(alphaOf(fg, 0.15f)))
                 c.rrect(l, t, l + bw * frac.coerceAtLeast(0.02f), t + bh, bh / 2, fillP(acc))
-                c.txt("день прошёл на ${(frac * 100).toInt()}%", q.cx, q.h * 0.84f, textP(dim, m * 0.085f))
+                c.txt("день прошёл на ${(frac * 100).toInt()}%", q.cx, q.h * 0.84f, textP(dim, m * 0.085f), q.w * 0.90f)
             }
             4 -> { // время и точки недели
                 c.txt("$hh:$mm", q.cx, q.h * 0.4f, textP(fg, min(q.w * 0.27f, q.h * 0.38f), 1))
@@ -64,21 +64,21 @@ object DrawClock {
                     val x = q.cx + (i - 3) * sp
                     c.drawCircle(x, q.h * 0.72f, m * 0.035f, fillP(if (i == dow) acc else alphaOf(fg, 0.2f)))
                 }
-                c.txt(DAYS_FULL[dow], q.cx, q.h * 0.86f, textP(dim, m * 0.085f))
+                c.txt(DAYS_FULL[dow], q.cx, q.h * 0.86f, textP(dim, m * 0.085f), q.w * 0.90f)
             }
             5 -> { // контурные цифры
                 val s = min(q.w * 0.3f, q.h * 0.46f)
                 val p = textP(fg, s, 3)
                 p.style = Paint.Style.STROKE
                 p.strokeWidth = m * 0.014f
-                c.txt("$hh:$mm", q.cx, q.cy - m * 0.04f, p)
-                c.txt(date, q.cx, q.h * 0.8f, textP(dim, m * 0.085f))
+                c.txt("$hh:$mm", q.cx, q.cy - m * 0.04f, p, q.w * 0.90f)
+                c.txt(date, q.cx, q.h * 0.8f, textP(dim, m * 0.085f), q.w * 0.90f)
             }
             6 -> { // вертикальная полоса слева
                 c.rrect(q.w * 0.08f, q.h * 0.2f, q.w * 0.08f + m * 0.03f, q.h * 0.8f, m * 0.015f, fillP(acc))
-                c.txt("$hh:$mm", q.w * 0.16f, q.h * 0.4f, textP(fg, min(q.w * 0.25f, q.h * 0.36f), 2, Paint.Align.LEFT))
-                c.txt("${DAYS_FULL[dow]}", q.w * 0.16f, q.h * 0.64f, textP(acc, m * 0.1f, 2, Paint.Align.LEFT))
-                c.txt("$day ${MONTHS_GEN[cal.get(Calendar.MONTH)]}", q.w * 0.16f, q.h * 0.78f, textP(dim, m * 0.09f, 0, Paint.Align.LEFT))
+                c.txt("$hh:$mm", q.w * 0.16f, q.h * 0.4f, textP(fg, min(q.w * 0.25f, q.h * 0.36f), 2, Paint.Align.LEFT), q.w * 0.78f)
+                c.txt("${DAYS_FULL[dow]}", q.w * 0.16f, q.h * 0.64f, textP(acc, m * 0.1f, 2, Paint.Align.LEFT), q.w * 0.78f)
+                c.txt("$day ${MONTHS_GEN[cal.get(Calendar.MONTH)]}", q.w * 0.16f, q.h * 0.78f, textP(dim, m * 0.09f, 0, Paint.Align.LEFT), q.w * 0.78f)
             }
             7 -> { // 12-часовой формат с AM/PM
                 val h12 = if (h24 % 12 == 0) 12 else h24 % 12
@@ -86,9 +86,9 @@ object DrawClock {
                 // Прежний размер .30m и позиция q.cx + 1.25s накладывали
                 // обозначение периода на последние цифры времени.
                 val s = m * 0.25f
-                c.txt("$h12:$mm", q.w * 0.40f, q.h * 0.4f, textP(fg, s, 1))
-                c.txt(if (h24 < 12) "AM" else "PM", q.w * 0.85f, q.h * 0.3f, textP(acc, m * 0.08f, 3))
-                c.txt(DAYS_FULL[dow], q.cx, q.h * 0.74f, textP(dim, m * 0.1f))
+                c.txt("$h12:$mm", q.w * 0.40f, q.h * 0.4f, textP(fg, s, 1), q.w * 0.56f)
+                c.txt(if (h24 < 12) "AM" else "PM", q.w * 0.85f, q.h * 0.3f, textP(acc, m * 0.08f, 3), q.w * 0.22f)
+                c.txt(DAYS_FULL[dow], q.cx, q.h * 0.74f, textP(dim, m * 0.1f), q.w * 0.90f)
             }
             8 -> { // две большие панели
                 val pad = m * 0.07f

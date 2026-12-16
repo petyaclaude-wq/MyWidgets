@@ -1,11 +1,7 @@
 package com.petya.mywidgets
 
-import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
-import android.graphics.PorterDuff
-import android.graphics.PorterDuffXfermode
 import android.graphics.RectF
 import kotlin.math.max
 import kotlin.math.sin
@@ -91,14 +87,14 @@ object DrawBattery {
                 c.txt("$pct", q.cx, q.cy - m * 0.02f, textP(fg, m * 0.3f, 1))
                 c.txt(if (charging) "зарядка" else "%", q.cx, q.cy + m * 0.2f, textP(dim, m * 0.1f))
             }
-            6 -> { // полукруглый датчик
-                val r = m * 0.36f
-                val cy0 = q.h * 0.64f
+            6 -> { // полукруглый датчик: дуга сверху, подписи отдельно снизу
+                val r = minOf(m * 0.36f, q.w * 0.43f, q.h * 0.36f)
+                val cy0 = q.h * 0.50f
                 val rect = RectF(q.cx - r, cy0 - r, q.cx + r, cy0 + r)
-                c.drawArc(rect, 180f, 180f, false, strokeP(track, r * 0.22f))
-                c.drawArc(rect, 180f, 180f * f, false, strokeP(col, r * 0.22f))
-                c.txt("$pct%", q.cx, cy0 - r * 0.15f, textP(fg, m * 0.26f, 1))
-                c.txt(label, q.cx, cy0 + m * 0.14f, textP(dim, m * 0.1f))
+                c.drawArc(rect, 180f, -180f, false, strokeP(track, r * 0.22f))
+                if (f > 0f) c.drawArc(rect, 180f, -180f * f, false, strokeP(col, r * 0.22f))
+                c.txt("$pct%", q.cx, q.h * 0.70f, textP(fg, minOf(m * 0.26f, q.w * 0.28f), 1), q.w * 0.76f)
+                c.txt(label, q.cx, q.h * 0.88f, textP(dim, minOf(m * 0.1f, q.w * 0.11f)), q.w * 0.76f)
             }
             7 -> { // 20 точек
                 c.txt("$pct%", q.cx, q.h * 0.3f, textP(fg, m * 0.3f, 1))
@@ -121,32 +117,32 @@ object DrawBattery {
                 c.rrect(l, t, l + max(bh, bw * f), t + bh, bh / 2, fillP(col))
                 c.txt("$pct%", q.cx, q.cy, textP(if (f > 0.5f) 0xFFFFFFFF.toInt() else fg, m * 0.22f, 2))
             }
-            else -> { // жидкость в круге
+            else -> { // жидкость: слой строго обрезан границей круга
                 q.circleBg()
                 val r = m * 0.4f
                 val lvl = q.cy + r - 2 * r * f
-                val layer = Bitmap.createBitmap(q.w.toInt().coerceAtLeast(2), q.h.toInt().coerceAtLeast(2), Bitmap.Config.ARGB_8888)
-                val lc = Canvas(layer)
-                val path = Path()
-                path.moveTo(0f, q.h)
-                path.lineTo(0f, lvl)
-                var x = 0f
-                while (x <= q.w) {
-                    path.lineTo(x, lvl + sin((x / q.w * 3f * Math.PI.toFloat()).toDouble()).toFloat() * m * 0.025f)
-                    x += 4f
+                val wave = Path().apply {
+                    moveTo(0f, q.h)
+                    lineTo(0f, lvl)
+                    var x = 0f
+                    while (x < q.w) {
+                        val y = lvl + sin((x / q.w * 3f * Math.PI.toFloat()).toDouble()).toFloat() * m * 0.025f
+                        lineTo(x, y)
+                        x += 4f
+                    }
+                    lineTo(q.w, lvl)
+                    lineTo(q.w, q.h)
+                    close()
                 }
-                path.lineTo(q.w, q.h)
-                path.close()
-                lc.drawPath(path, fillP(col))
-                val mask = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
-                    color = 0xFFFFFFFF.toInt()
+                val circleClip = Path().apply {
+                    addCircle(q.cx, q.cy, r, Path.Direction.CW)
                 }
-                lc.drawCircle(q.cx, q.cy, r, mask)
-                c.drawBitmap(layer, 0f, 0f, null)
-                layer.recycle()
+                c.save()
+                c.clipPath(circleClip)
+                c.drawPath(wave, fillP(col))
+                c.restore()
                 c.drawCircle(q.cx, q.cy, r, strokeP(alphaOf(fg, 0.5f), m * 0.015f))
-                c.txt("$pct%", q.cx, q.cy, textP(fg, m * 0.22f, 2))
+                c.txt("$pct%", q.cx, q.cy, textP(fg, m * 0.22f, 2), r * 1.45f)
             }
         }
     }

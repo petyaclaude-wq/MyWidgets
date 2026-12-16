@@ -1,10 +1,10 @@
 package com.petya.mywidgets
 
 import android.graphics.Paint
-import android.graphics.Path
 import java.util.Calendar
 import kotlin.math.ceil
 import kotlin.math.min
+import kotlin.math.max
 
 /** Календарь, 10 вариантов. */
 object DrawCalendar {
@@ -20,22 +20,39 @@ object DrawCalendar {
         val first = dowMon(cc)
         val days = cc.getActualMaximum(Calendar.DAY_OF_MONTH)
         val rows = ceil((first + days) / 7.0).toInt()
-        val th = if (title) h * 0.16f else 0f
-        val hh = h * 0.11f
         val cw = w / 7f
-        val ch = (h - th - hh) / rows
-        if (title) c.txt("${MONTHS[cc.get(Calendar.MONTH)]} ${cc.get(Calendar.YEAR)}", l + w / 2f, t + th / 2f, textP(fg, th * 0.6f * scale, 2), w * 0.94f)
-        val hp = textP(alphaOf(fg, 0.6f), hh * 0.6f * scale)
-        for (i in 0 until 7) c.txt(DAYS_SHORT[i], l + cw * (i + 0.5f), t + th + hh / 2f, hp, cw * 0.88f)
-        val s = min(cw, ch) * 0.5f * scale
-        val dp = textP(fg, s)
-        val tp = textP(0xFFFFFFFF.toInt(), s, 3)
+
+        // Дни месяца рисуются в ячейках, близких к квадратным. Если сам виджет
+        // высокий, свободная высота остаётся полями, а не растягивает календарь.
+        val titleUnits = if (title) 0.82f else 0f
+        val weekdayUnits = 0.62f
+        val cellH = min(cw, h / (rows + titleUnits + weekdayUnits))
+        val th = cellH * titleUnits
+        val hh = cellH * weekdayUnits
+        val totalH = th + hh + cellH * rows
+        val top = t + (h - totalH) / 2f
+
+        if (title) {
+            c.txt(
+                "${MONTHS[cc.get(Calendar.MONTH)]} ${cc.get(Calendar.YEAR)}",
+                l + w / 2f, top + th / 2f,
+                textP(fg, th * 0.58f * scale, 2), w * 0.94f
+            )
+        }
+        val hp = textP(alphaOf(fg, 0.6f), hh * 0.55f * scale)
+        for (i in 0 until 7) {
+            c.txt(DAYS_SHORT[i], l + cw * (i + 0.5f), top + th + hh / 2f, hp, cw * 0.88f)
+        }
+
+        val textSize = min(cw * 0.46f, cellH * 0.46f) * scale
+        val dp = textP(fg, textSize)
+        val tp = textP(0xFFFFFFFF.toInt(), textSize, 3)
         for (d in 1..days) {
             val idx = first + d - 1
             val x = l + cw * (idx % 7 + 0.5f)
-            val y = t + th + hh + ch * (idx / 7 + 0.5f)
+            val y = top + th + hh + cellH * (idx / 7 + 0.5f)
             if (d == today) {
-                c.drawCircle(x, y, min(cw, ch) * 0.46f, fillP(q.t.accent))
+                c.drawCircle(x, y, min(cw, cellH) * 0.42f, fillP(q.t.accent))
                 c.txt("$d", x, y, tp, cw * 0.88f)
             } else {
                 c.txt("$d", x, y, dp, cw * 0.88f)
@@ -82,10 +99,11 @@ object DrawCalendar {
                     cc.add(Calendar.DAY_OF_MONTH, 1)
                 }
             }
-            3 -> { // сетка с цветной шапкой
-                c.rrect(0f, 0f, q.w, q.h * 0.2f, m * 0.0f, fillP(acc))
-                c.txt("${MONTHS[month]} $year", q.cx, q.h * 0.1f, textP(white, m * 0.1f, 2))
-                monthGrid(q, cal, pad, q.h * 0.22f, q.w - 2 * pad, q.h * 0.74f, false, today, 1f)
+            3 -> { // сетка с компактной цветной шапкой
+                val headerH = min(q.h * 0.2f, m * 0.24f)
+                c.rrect(0f, 0f, q.w, headerH, m * 0.0f, fillP(acc))
+                c.txt("${MONTHS[month]} $year", q.cx, headerH * 0.5f, textP(white, min(m * 0.1f, headerH * 0.42f), 2), q.w * 0.92f)
+                monthGrid(q, cal, pad, headerH, q.w - 2 * pad, q.h - headerH, false, today, 1f)
             }
             4 -> { // карточка даты
                 val top = q.h * 0.28f
@@ -117,7 +135,7 @@ object DrawCalendar {
                 val gh = q.h * 0.66f
                 val sp = min(gw / cols, gh / rows)
                 val x0 = q.cx - sp * (cols - 1) / 2f
-                val y0 = q.h * 0.3f
+                val y0 = q.h * 0.3f + max(0f, (gh - sp * rows) / 2f)
                 c.txt("${MONTHS[month]}", q.cx, q.h * 0.13f, textP(fg, m * 0.1f, 2))
                 for (d in 1..days) {
                     val x = x0 + ((d - 1) % cols) * sp
@@ -144,13 +162,17 @@ object DrawCalendar {
             else -> { // вертикальный список недели
                 val cc = Calendar.getInstance()
                 cc.add(Calendar.DAY_OF_MONTH, -dow)
-                val rh = (q.h - 2 * pad) / 7f
+                // Не растягиваем строки на всю высоту слишком высокого виджета.
+                val rh = min((q.h - 2 * pad) / 7f, m * 0.17f)
+                val listTop = (q.h - rh * 7f) / 2f
                 for (i in 0 until 7) {
-                    val y = pad + rh * (i + 0.5f)
+                    val y = listTop + rh * (i + 0.5f)
                     if (i == dow) c.rrect(pad, y - rh * 0.46f, q.w - pad, y + rh * 0.46f, rh * 0.3f, fillP(acc))
                     val col = if (i == dow) white else fg
-                    c.txt(DAYS_FULL[i], pad * 1.6f, y, textP(col, rh * 0.5f, if (i == dow) 2 else 0, left), q.w * 0.62f)
-                    c.txt("${cc.get(Calendar.DAY_OF_MONTH)}", q.w - pad * 1.6f, y, textP(col, rh * 0.55f, 2, Paint.Align.RIGHT), q.w * 0.18f)
+                    c.txt(DAYS_FULL[i], pad * 1.6f, y,
+                        textP(col, min(rh * 0.46f, m * 0.10f), if (i == dow) 2 else 0, left), q.w * 0.62f)
+                    c.txt("${cc.get(Calendar.DAY_OF_MONTH)}", q.w - pad * 1.6f, y,
+                        textP(col, min(rh * 0.5f, m * 0.11f), 2, Paint.Align.RIGHT), q.w * 0.18f)
                     cc.add(Calendar.DAY_OF_MONTH, 1)
                 }
             }

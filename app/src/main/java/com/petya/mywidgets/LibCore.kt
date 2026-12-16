@@ -64,10 +64,18 @@ fun textP(color: Int, size: Float, weight: Int = 0, align: Paint.Align = Paint.A
 /** Текст рисуется ровно в заданных координатах и размере.
  * Размер и переносы задаёт конкретный макет; общий рендерер ничего не ужимает и не обрезает.
  */
-@Suppress("UNUSED_PARAMETER")
 fun Canvas.txt(s: String, x: Float, y: Float, p: Paint, requestedMaxWidth: Float? = null) {
     if (s.isEmpty()) return
     val paint = Paint(p)
+    val maxWidth = requestedMaxWidth
+    if (maxWidth != null && maxWidth.isFinite() && maxWidth > 0f) {
+        val measuredWidth = paint.measureText(s)
+        if (measuredWidth > maxWidth) {
+            val fit = maxWidth / measuredWidth
+            paint.textSize *= fit
+            if (paint.style == Paint.Style.STROKE) paint.strokeWidth *= fit
+        }
+    }
     val fm = paint.fontMetrics
     val centerOffset = -(fm.ascent + fm.descent) / 2f
     drawText(s, x, y + centerOffset, paint)
