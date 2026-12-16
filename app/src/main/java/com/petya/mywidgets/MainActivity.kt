@@ -1856,6 +1856,11 @@ class MainActivity : Activity() {
             else -> DrawFolder.layout(10, 180f, 120f)
         }
         val maxApps = slotRects.size.coerceAtLeast(1)
+        val isFolderWidget = preset?.type == Library.T_FOLDER ||
+            providerName == FolderWidget::class.java.name ||
+            providerName == LibraryWidgetFolder24::class.java.name
+        val iconSizeKey = "folder_icon_size_$id"
+        var iconSizePercent = Store.num(this, iconSizeKey, 100).coerceIn(60, 120)
         val smallestSlot = slotRects.minOfOrNull { it.width() } ?: 0f
         fun isLargeSlot(index: Int): Boolean =
             (slotRects.getOrNull(index)?.width() ?: 0f) > smallestSlot * 1.20f
@@ -1877,6 +1882,30 @@ class MainActivity : Activity() {
 
         fun redraw() {
             box.removeAllViews()
+            if (isFolderWidget) {
+                val sizeLabel = TextView(this).apply {
+                    text = "Размер иконок: ${iconSizePercent}%"
+                    textSize = 13f
+                }
+                val sizeSeek = SeekBar(this).apply {
+                    max = 60
+                    progress = iconSizePercent - 60
+                    setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                        override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                            if (!fromUser) return
+                            iconSizePercent = (progress + 60).coerceIn(60, 120)
+                            Store.setNum(this@MainActivity, iconSizeKey, iconSizePercent)
+                            sizeLabel.text = "Размер иконок: ${iconSizePercent}%"
+                        }
+                        override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
+                        override fun onStopTrackingTouch(seekBar: SeekBar?) {
+                            WidgetUpdater.render(this@MainActivity)
+                        }
+                    })
+                }
+                box.addView(sizeLabel)
+                box.addView(sizeSeek)
+            }
             box.addView(TextView(this).apply {
                 text = "Занято ${sel.size} из $maxApps. Порядок как в виджете."
                 textSize = 13f

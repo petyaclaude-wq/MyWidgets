@@ -106,7 +106,13 @@ object DrawFolder {
     }
 
     fun draw(q: Q, v: Int) {
-        val rects = layout(v, q.w, q.h)
+        val scale = if (q.id == 0) 1f else
+            Store.num(q.ctx, "folder_icon_size_${q.id}", 100).coerceIn(60, 120) / 100f
+        val rects = layout(v, q.w, q.h).map { r ->
+            val w = r.width() * scale
+            val h = r.height() * scale
+            RectF(r.centerX() - w / 2f, r.centerY() - h / 2f, r.centerX() + w / 2f, r.centerY() + h / 2f)
+        }
         val c = q.c
         val fg = q.t.fg
         val m = q.m
