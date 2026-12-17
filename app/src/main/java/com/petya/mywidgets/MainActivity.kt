@@ -300,10 +300,8 @@ class MainActivity : Activity() {
             )
         } else shape(f, radius, st)
         val rippleAlpha = if (adjustable) surfaceAlpha else 1f
-        b.background = RippleDrawable(
-            ColorStateList.valueOf(alphaOf(0x22000000, rippleAlpha)),
-            buttonSurface, null
-        )
+        val rippleColor = Color.argb((0x22 * rippleAlpha).toInt(), 0, 0, 0)
+        b.background = RippleDrawable(ColorStateList.valueOf(rippleColor), buttonSurface, null)
         val textLuminance = (
             0.2126f * Color.red(baseFill) +
             0.7152f * Color.green(baseFill) +
