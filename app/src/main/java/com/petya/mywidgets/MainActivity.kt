@@ -1969,6 +1969,7 @@ class MainActivity : Activity() {
 
                 fun refreshSizeControls() {
                     allIconSize = snapIconSize((largeIconSize + smallIconSize + 1) / 2)
+                    Store.setNum(this@MainActivity, iconSizeKey, allIconSize)
                     val values = if (hasLargeSlots) {
                         listOf(allIconSize, largeIconSize, smallIconSize)
                     } else {
@@ -1995,7 +1996,6 @@ class MainActivity : Activity() {
                             }
                             Store.setNum(this@MainActivity, largeSizeKey, largeIconSize)
                             Store.setNum(this@MainActivity, smallSizeKey, smallIconSize)
-                            Store.setNum(this@MainActivity, iconSizeKey, allIconSize)
                             refreshSizeControls()
                         }
 
@@ -2362,7 +2362,7 @@ class MainActivity : Activity() {
     private fun remapBackupPreferenceKey(key: String, idMap: Map<Int, Int>): String {
         val simplePrefixes = listOf(
             "lt_", "lv_", "note_", "todo_", "done_", "tally_", "dd_", "dt_", "ds_",
-            "color_", "apps_"
+            "color_", "apps_", "folder_icon_size_large_", "folder_icon_size_small_", "folder_icon_size_"
         )
         val prefix = simplePrefixes.firstOrNull { key.startsWith(it) }
         if (prefix != null) {
