@@ -3,7 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-val appVersion = (project.findProperty("appVersion") as String?) ?: "2.8.25"
+val appVersion = (project.findProperty("appVersion") as String?) ?: "2.8.26"
 val signingKeyPath = providers.environmentVariable("KS_FILE").orNull
 val signingStorePassword = providers.environmentVariable("KS_PASSWORD").orNull
 val signingKeyPassword = providers.environmentVariable("KS_KEY_PASSWORD").orNull

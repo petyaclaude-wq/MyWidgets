@@ -6,6 +6,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
+import android.net.Uri
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -36,17 +37,22 @@ object WidgetUpdater {
     }
 
     private fun openApp(ctx: Context, id: Int): PendingIntent {
-        val open = Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val open = Intent(ctx, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            .setData(Uri.parse("mywidgets://widget/$id/open"))
         return PendingIntent.getActivity(
-            ctx, id * 20 + 19, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            ctx, id, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
     }
 
-    private fun musicAction(ctx: Context, id: Int, action: String): PendingIntent =
-        PendingIntent.getBroadcast(
-            ctx, id * 31 + action.hashCode(), Intent(ctx, MusicControlReceiver::class.java).setAction(action),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    private fun musicAction(ctx: Context, id: Int, action: String): PendingIntent {
+        val intent = Intent(ctx, MusicControlReceiver::class.java)
+            .setAction(action)
+            .setData(Uri.parse("mywidgets://music/$id/$action"))
+        return PendingIntent.getBroadcast(
+            ctx, id, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+    }
 
     private fun sizeDp(ctx: Context, mgr: AppWidgetManager, id: Int): Pair<Int, Int> {
         val o = mgr.getAppWidgetOptions(id)
@@ -209,8 +215,9 @@ object WidgetUpdater {
             val pi = intents.getOrPut(k) {
                 val launch = pm.getLaunchIntentForPackage(apps[k]) ?: return@getOrPut null
                 launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                launch.data = Uri.parse("mywidgets://folder/$id/app/$k")
                 PendingIntent.getActivity(
-                    ctx, (id and 0x7FFF) * 64 + k, launch,
+                    ctx, id, launch,
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                 )
             } ?: continue
@@ -257,7 +264,7 @@ object WidgetUpdater {
         var hasImage = false
         val f = Store.bgFile(ctx, id)
         if (f.exists()) {
-            val img = BitmapFactory.decodeFile(f.path)
+            val img = SafeBitmap.decodeSampled(f, maxOf(wi, hi).coerceIn(256, 1600))
             if (img != null) {
                 hasImage = true
                 val k = maxOf(wi.toFloat() / img.width, hi.toFloat() / img.height)
@@ -371,7 +378,7 @@ object WidgetUpdater {
             val times = hourly.getJSONArray("time")
             val temps = hourly.getJSONArray("temperature_2m")
             val codes = hourly.getJSONArray("weather_code")
-            val prefix = w.getString("time").substring(0, 13)
+            val prefix = w.optString("time").take(13)
             var idx = 0
             for (i in 0 until times.length()) {
                 if (times.getString(i).startsWith(prefix)) { idx = i; break }

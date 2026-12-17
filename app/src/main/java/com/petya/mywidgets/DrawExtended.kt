@@ -313,7 +313,7 @@ object DrawExtended {
     }
 
     private fun photo(q: Q,k: Int){
-        val f=Store.bgFile(q.ctx,q.id);val bmp=if(q.id!=0&&f.exists())BitmapFactory.decodeFile(f.path) else null;val c=q.c;val m=q.m;val pad=m*.07f;val day=Calendar.getInstance().get(Calendar.DAY_OF_MONTH)
+        val f=Store.bgFile(q.ctx,q.id);val bmp=if(q.id!=0&&f.exists())SafeBitmap.decodeSampled(f, 1600) else null;val c=q.c;val m=q.m;val pad=m*.07f;val day=Calendar.getInstance().get(Calendar.DAY_OF_MONTH)
         try{when(k){
             0->{ // Два кадра: узкий слева и крупный справа
                 photoInto(q,bmp,RectF(q.w*.06f,q.h*.22f,q.w*.43f,q.h*.78f),m*.04f);photoInto(q,bmp,RectF(q.w*.47f,q.h*.12f,q.w*.94f,q.h*.88f),m*.05f)

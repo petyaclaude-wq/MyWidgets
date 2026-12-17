@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       release_version:
-        description: "Версия приложения для официального релиза (например, 2.8.25)"
+        description: "Версия приложения для официального релиза (например, 2.8.26)"
         required: true
-        default: "2.8.25"
+        default: "2.8.26"
 
 permissions:
   contents: read
@@ -39,7 +39,7 @@ jobs:
 
       - name: Run Android Lint and build unsigned release APK
         env:
-          APP_VERSION: ${{ github.event.inputs.release_version || '2.8.25' }}
+          APP_VERSION: ${{ github.event.inputs.release_version || '2.8.26' }}
         run: |
           set -euo pipefail
           if ! [[ "$APP_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
@@ -76,6 +76,14 @@ jobs:
       - name: Install Android SDK platform and build tools
         run: sdkmanager "platforms;android-34" "build-tools;34.0.0"
 
+      - name: Archive the frozen previous release source
+        run: |
+          set -euo pipefail
+          git fetch origin refs/heads/RestorePoints/backup-v2.8.25-build-142:refs/remotes/origin/RestorePoints/backup-v2.8.25-build-142
+          git archive --format=zip --prefix=RestorePoints/backup-v2.8.25-build-142/ --output=RestorePoint-v2.8.25-build-142.zip refs/remotes/origin/RestorePoints/backup-v2.8.25-build-142
+          test -s RestorePoint-v2.8.25-build-142.zip
+          sha256sum RestorePoint-v2.8.25-build-142.zip
+
       - name: Restore signing key
         env:
           SIGNING_KEY_BASE64: ${{ secrets.SIGNING_KEY_BASE64 }}
@@ -99,7 +107,7 @@ jobs:
           KS_PASSWORD: ${{ secrets.KS_PASSWORD }}
           KS_KEY_PASSWORD: ${{ secrets.KS_KEY_PASSWORD }}
           KS_ALIAS: ${{ secrets.KS_ALIAS }}
-          APP_VERSION: ${{ github.event.inputs.release_version || '2.8.25' }}
+          APP_VERSION: ${{ github.event.inputs.release_version || '2.8.26' }}
         run: |
           set -euo pipefail
           if ! [[ "$APP_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
@@ -120,7 +128,9 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: signed-mywidgets-apk
-          path: MyWidgets.apk
+          path: |
+            MyWidgets.apk
+            RestorePoint-v2.8.25-build-142.zip
           if-no-files-found: error
           retention-days: 1
 
@@ -147,8 +157,10 @@ jobs:
       - name: Publish official release
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65
         with:
-          tag_name: v${{ github.event.inputs.release_version || '2.8.25' }}-build-${{ github.run_number }}
-          name: My Widgets v${{ github.event.inputs.release_version || '2.8.25' }}
+          tag_name: v${{ github.event.inputs.release_version || '2.8.26' }}-build-${{ github.run_number }}
+          name: My Widgets v${{ github.event.inputs.release_version || '2.8.26' }}
           body_path: CHANGELOG.md
-          files: MyWidgets.apk
+          files: |
+            MyWidgets.apk
+            RestorePoint-v2.8.25-build-142.zip
           fail_on_unmatched_files: true

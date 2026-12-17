@@ -26,11 +26,34 @@ object Store {
     }
 
     // ---- геолокация и погода ----
-    fun saveLoc(c: Context, lat: Double, lon: Double) =
-        p(c).edit().putString("lat", lat.toString()).putString("lon", lon.toString()).apply()
+    fun saveLoc(c: Context, lat: Double, lon: Double) {
+        if (!lat.isFinite() || !lon.isFinite() || lat !in -90.0..90.0 || lon !in -180.0..180.0) return
+        val roundedLat = kotlin.math.round(lat * 100.0) / 100.0
+        val roundedLon = kotlin.math.round(lon * 100.0) / 100.0
+        p(c).edit().putString("lat", roundedLat.toString()).putString("lon", roundedLon.toString()).apply()
+    }
 
-    fun lat(c: Context): Double? = p(c).getString("lat", null)?.toDoubleOrNull()
-    fun lon(c: Context): Double? = p(c).getString("lon", null)?.toDoubleOrNull()
+    fun normalizeSavedLocation(c: Context) {
+        val prefs = p(c)
+        val lat = prefs.getString("lat", null)?.toDoubleOrNull() ?: return
+        val lon = prefs.getString("lon", null)?.toDoubleOrNull() ?: return
+        if (!lat.isFinite() || !lon.isFinite() || lat !in -90.0..90.0 || lon !in -180.0..180.0) return
+        val roundedLat = kotlin.math.round(lat * 100.0) / 100.0
+        val roundedLon = kotlin.math.round(lon * 100.0) / 100.0
+        if (lat != roundedLat || lon != roundedLon) {
+            prefs.edit().putString("lat", roundedLat.toString()).putString("lon", roundedLon.toString()).apply()
+        }
+    }
+
+    fun lat(c: Context): Double? {
+        normalizeSavedLocation(c)
+        return p(c).getString("lat", null)?.toDoubleOrNull()
+    }
+
+    fun lon(c: Context): Double? {
+        normalizeSavedLocation(c)
+        return p(c).getString("lon", null)?.toDoubleOrNull()
+    }
 
     fun saveWeather(c: Context, city: String, temp: String, desc: String) =
         p(c).edit().putString("city", city).putString("temp", temp).putString("desc", desc)

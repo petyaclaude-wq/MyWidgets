@@ -46,7 +46,7 @@ object DrawPhoto {
 
     fun draw(q: Q, v: Int) {
         val f = Store.bgFile(q.ctx, q.id)
-        val bmp: Bitmap? = if (q.id != 0 && f.exists()) BitmapFactory.decodeFile(f.path) else null
+        val bmp: Bitmap? = if (q.id != 0 && f.exists()) SafeBitmap.decodeSampled(f, 1600) else null
         val c = q.c
         val m = q.m
         val fg = q.t.fg

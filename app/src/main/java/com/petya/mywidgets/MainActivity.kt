@@ -26,6 +26,7 @@ import android.location.LocationManager
 import android.media.ExifInterface
 import android.net.Uri
 import android.os.Bundle
+import android.os.CancellationSignal
 import android.os.Looper
 import android.provider.Settings
 import android.text.Editable
@@ -80,7 +81,13 @@ class MainActivity : Activity() {
     private val tabBtns = mutableListOf<Button>()
     private val chipBtns = mutableListOf<Button>()
     private val previewExecutor = Executors.newSingleThreadExecutor()
+    private val backupExecutor = Executors.newSingleThreadExecutor()
+    private var backupProgressDialog: AlertDialog? = null
     @Volatile private var previewGeneration = 0
+    @Volatile private var locationRequestGeneration = 0
+    private var locationCancellationSignal: CancellationSignal? = null
+    private var pendingLocationManager: LocationManager? = null
+    private var pendingLocationListener: LocationListener? = null
     private var pendingBgId = 0
     private var libType = 0
     private var libTarget = 0
@@ -263,6 +270,9 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        cancelPendingLocationRequest()
+        dismissBackupProgress()
+        backupExecutor.shutdown()
         previewGeneration++
         previewExecutor.shutdownNow()
         super.onDestroy()
@@ -1776,11 +1786,8 @@ class MainActivity : Activity() {
     private fun appWallpaperFile(): File =
         File(File(filesDir, "theme").apply { mkdirs() }, "app_wallpaper.jpg")
 
-    private fun loadAppWallpaper(): Bitmap? = try {
-        appWallpaperFile().takeIf { it.isFile }?.let { BitmapFactory.decodeFile(it.absolutePath) }
-    } catch (_: Exception) {
-        null
-    }
+    private fun loadAppWallpaper(): Bitmap? =
+        appWallpaperFile().takeIf { it.isFile }?.let { SafeBitmap.decodeSampled(it, 2048) }
 
     private fun appWallpaperDialog() {
         AlertDialog.Builder(this)
@@ -1848,7 +1855,8 @@ class MainActivity : Activity() {
                         toast("Изображение установлено")
                     }
                 } catch (e: Exception) {
-                    runOnUiThread { toast("Не удалось установить обои: ${e.message ?: "ошибка"}") }
+                    android.util.Log.w("MyWidgets", "Unable to set app wallpaper", e)
+                    runOnUiThread { toast("Не удалось установить обои приложения") }
                 }
             }.start()
             return
@@ -1867,22 +1875,48 @@ class MainActivity : Activity() {
                     if (!isLib(id)) Store.setColor(this, id, Store.colorOf(this, id, defFor(id)) and 0x00FFFFFF)
                     WidgetUpdater.render(this)
                 }
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                android.util.Log.w("MyWidgets", "Unable to set widget photo", e)
             }
         }.start()
     }
 
     private fun loadScaled(u: Uri, maxSide: Int): Bitmap? {
+        if (maxSide <= 0) return null
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        contentResolver.openInputStream(u)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-        var s = 1
-        while (max(bounds.outWidth, bounds.outHeight) / s > maxSide * 2) s *= 2
-        val opts = BitmapFactory.Options().apply {
-            inSampleSize = s
-            inPreferredConfig = Bitmap.Config.RGB_565
+        try {
+            contentResolver.openInputStream(u)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        } catch (_: Exception) {
+            return null
         }
-        var bmp = contentResolver.openInputStream(u)?.use { BitmapFactory.decodeStream(it, null, opts) }
-            ?: return null
+        val width = bounds.outWidth
+        val height = bounds.outHeight
+        if (width <= 0 || height <= 0 || width > 100_000 || height > 100_000 ||
+            width.toLong() * height.toLong() > 4_000_000_000L) return null
+
+        val largestSide = max(width, height)
+        var sampleSize = 1
+        while (largestSide / sampleSize > maxSide && sampleSize <= (1 shl 29)) sampleSize *= 2
+        var bmp: Bitmap? = null
+        repeat(4) {
+            if (bmp == null) {
+                try {
+                    val options = BitmapFactory.Options().apply {
+                        inSampleSize = sampleSize
+                        inPreferredConfig = Bitmap.Config.RGB_565
+                    }
+                    bmp = contentResolver.openInputStream(u)?.use {
+                        BitmapFactory.decodeStream(it, null, options)
+                    }
+                } catch (_: OutOfMemoryError) {
+                    if (sampleSize > (1 shl 28)) return null
+                    sampleSize *= 2
+                } catch (_: Exception) {
+                    return null
+                }
+            }
+        }
+        var decoded = bmp ?: return null
 
         val orient = try {
             contentResolver.openInputStream(u)?.use {
@@ -1892,12 +1926,21 @@ class MainActivity : Activity() {
             1
         }
         val deg = when (orient) { 6 -> 90f; 3 -> 180f; 8 -> 270f; else -> 0f }
-        val k = maxSide.toFloat() / max(bmp.width, bmp.height)
-        val m = Matrix()
-        if (k < 1f) m.postScale(k, k)
-        if (deg != 0f) m.postRotate(deg)
-        if (!m.isIdentity) bmp = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, true)
-        return bmp
+        val scale = maxSide.toFloat() / max(decoded.width, decoded.height)
+        val matrix = Matrix()
+        if (scale < 1f) matrix.postScale(scale, scale)
+        if (deg != 0f) matrix.postRotate(deg)
+        if (!matrix.isIdentity) {
+            val transformed = try {
+                Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
+            } catch (_: OutOfMemoryError) {
+                decoded.recycle()
+                return null
+            }
+            if (transformed !== decoded) decoded.recycle()
+            decoded = transformed
+        }
+        return decoded
     }
 
     // ---------- Приложения в папке ----------
@@ -2155,29 +2198,55 @@ class MainActivity : Activity() {
     private fun handleBackupResult(requestCode: Int, resultCode: Int, data: Intent?) {
         if (resultCode != RESULT_OK) return
         val uri = data?.data ?: return
-        try {
-            when (requestCode) {
-                REQUEST_BACKUP_EXPORT -> {
+        val exporting = requestCode == REQUEST_BACKUP_EXPORT
+        if (!exporting && requestCode != REQUEST_BACKUP_IMPORT) return
+
+        backupProgressDialog?.dismiss()
+        backupProgressDialog = AlertDialog.Builder(this)
+            .setMessage(if (exporting) "Создаю резервную копию…" else "Проверяю и восстанавливаю резервную копию…")
+            .setCancelable(false)
+            .create()
+            .also { it.show() }
+
+        backupExecutor.execute {
+            try {
+                if (exporting) {
                     contentResolver.openOutputStream(uri)?.use { output -> writeBackup(output) }
                         ?: throw IllegalStateException("Не удалось открыть файл для записи")
-                    toast("Резервная копия создана")
-                }
-                REQUEST_BACKUP_IMPORT -> {
+                    runOnUiThread {
+                        dismissBackupProgress()
+                        if (!isFinishing && !isDestroyed) toast("Резервная копия создана")
+                    }
+                } else {
                     val restored = contentResolver.openInputStream(uri)?.use { input -> readBackup(input) }
                         ?: throw IllegalStateException("Не удалось открыть резервную копию")
-                    // Обновляем все экземпляры виджетов и перезапускаем экран, чтобы
-                    // в памяти не оставались настройки, загруженные до импорта.
-                    WidgetUpdater.render(this)
-                    val waiting = if (restored.pendingWidgets > 0) {
-                        "; для ${restored.pendingWidgets} виджетов настройки применятся при добавлении на экран"
-                    } else ""
-                    toast("Восстановлено: ${restored.settings} настроек, ${restored.assets} файлов$waiting")
-                    recreate()
+                    runOnUiThread {
+                        dismissBackupProgress()
+                        if (isFinishing || isDestroyed) return@runOnUiThread
+                        WidgetUpdater.render(this)
+                        val waiting = if (restored.pendingWidgets > 0) {
+                            "; для ${restored.pendingWidgets} виджетов настройки применятся при добавлении на экран"
+                        } else ""
+                        toast("Восстановлено: ${restored.settings} настроек, ${restored.assets} файлов$waiting")
+                        recreate()
+                    }
+                }
+            } catch (e: Exception) {
+                android.util.Log.w("MyWidgets", "Backup operation failed", e)
+                runOnUiThread {
+                    dismissBackupProgress()
+                    if (!isFinishing && !isDestroyed) {
+                        toast(if (exporting) "Не удалось создать резервную копию" else
+                            "Не удалось восстановить резервную копию. Проверь файл и повтори попытку")
+                    }
                 }
             }
-        } catch (e: Exception) {
-            toast("Ошибка резервной копии: ${e.message ?: "неизвестная ошибка"}")
         }
+    }
+
+    private fun dismissBackupProgress() {
+        backupProgressDialog?.dismiss()
+        backupProgressDialog = null
     }
 
     private data class BackupRestoreStats(
@@ -2829,6 +2898,7 @@ class MainActivity : Activity() {
             editor.putString(RESTORE_TRANSACTION_KEY, transactionId)
             if (!editor.commit()) throw IllegalStateException("Android не сохранил восстановленные настройки")
             preferencesCommitted = true
+            Store.normalizeSavedLocation(this)
 
             // The committed marker makes recovery finalize rather than roll back if cleanup is interrupted.
             if (transactionRoot.deleteRecursively()) {
@@ -2872,9 +2942,27 @@ class MainActivity : Activity() {
         else say("Без разрешения на геолокацию город не определить")
     }
 
+    private fun cancelPendingLocationRequest() {
+        locationRequestGeneration++
+        locationCancellationSignal?.cancel()
+        locationCancellationSignal = null
+        val manager = pendingLocationManager
+        val listener = pendingLocationListener
+        if (manager != null && listener != null) {
+            try {
+                manager.removeUpdates(listener)
+            } catch (_: Exception) {
+            }
+        }
+        pendingLocationManager = null
+        pendingLocationListener = null
+    }
+
     private fun getLocation() {
+        cancelPendingLocationRequest()
+        val requestGeneration = locationRequestGeneration
         say("Определяю местоположение…")
-        // LocationManager calls can stall on some devices; do the provider lookup off the UI thread.
+        // Keep provider lookup off the UI thread; some devices can block here briefly.
         Thread {
             try {
                 val lm = getSystemService(LOCATION_SERVICE) as LocationManager
@@ -2899,47 +2987,89 @@ class MainActivity : Activity() {
 
                 val known = best
                 if (known != null) {
-                    runOnUiThread { onLocation(known) }
+                    runOnUiThread {
+                        if (requestGeneration == locationRequestGeneration && !isFinishing && !isDestroyed) {
+                            onLocation(known)
+                        }
+                    }
                     return@Thread
                 }
 
                 val provider = providers.firstOrNull { it != LocationManager.PASSIVE_PROVIDER }
                 runOnUiThread {
+                    if (requestGeneration != locationRequestGeneration || isFinishing || isDestroyed) {
+                        return@runOnUiThread
+                    }
                     if (provider == null) {
                         say("Включи геолокацию в настройках телефона и попробуй снова")
                         return@runOnUiThread
                     }
                     try {
-                        lm.requestSingleUpdate(provider, object : LocationListener {
-                            override fun onLocationChanged(l: Location) = onLocation(l)
-                            override fun onStatusChanged(p: String?, s: Int, e: Bundle?) {}
-                            override fun onProviderEnabled(p: String) {}
-                            override fun onProviderDisabled(p: String) {}
-                        }, Looper.getMainLooper())
+                        if (android.os.Build.VERSION.SDK_INT >= 30) {
+                            val cancellation = CancellationSignal()
+                            locationCancellationSignal = cancellation
+                            lm.getCurrentLocation(provider, cancellation, mainExecutor) { location ->
+                                if (requestGeneration == locationRequestGeneration &&
+                                    locationCancellationSignal === cancellation &&
+                                    !isFinishing && !isDestroyed) {
+                                    locationCancellationSignal = null
+                                    if (location != null) onLocation(location)
+                                    else say("Не удалось получить местоположение. Проверь настройки геолокации")
+                                }
+                            }
+                        } else {
+                            // API 26-29 fallback; removeUpdates() runs when the Activity closes.
+                            val listener = object : LocationListener {
+                                override fun onLocationChanged(l: Location) {
+                                    if (requestGeneration == locationRequestGeneration &&
+                                        !isFinishing && !isDestroyed) onLocation(l)
+                                }
+                                override fun onStatusChanged(p: String?, s: Int, e: Bundle?) {}
+                                override fun onProviderEnabled(p: String) {}
+                                override fun onProviderDisabled(p: String) {}
+                            }
+                            pendingLocationManager = lm
+                            pendingLocationListener = listener
+                            lm.requestSingleUpdate(provider, listener, Looper.getMainLooper())
+                        }
                     } catch (_: SecurityException) {
                         say("Нет разрешения на геолокацию")
-                    } catch (_: Exception) {
+                    } catch (e: Exception) {
+                        android.util.Log.w("MyWidgets", "Location request failed", e)
                         say("Не удалось получить местоположение. Проверь настройки геолокации")
                     }
                 }
-            } catch (_: Exception) {
-                say("Не удалось получить местоположение. Проверь настройки геолокации")
+            } catch (e: Exception) {
+                android.util.Log.w("MyWidgets", "Location provider lookup failed", e)
+                runOnUiThread {
+                    if (requestGeneration == locationRequestGeneration && !isFinishing && !isDestroyed) {
+                        say("Не удалось получить местоположение. Проверь настройки геолокации")
+                    }
+                }
             }
         }.start()
     }
 
     private fun onLocation(l: Location) {
+        cancelPendingLocationRequest()
         Store.saveLoc(this, l.latitude, l.longitude)
         say("Обновляю погоду…")
         Thread {
             try {
                 WidgetUpdater.fetchWeather(this)
             } catch (e: Exception) {
-                say("Погода не загрузилась: ${e.message}")
+                android.util.Log.w("MyWidgets", "Weather update failed", e)
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        say("Погода не загрузилась. Проверь подключение к интернету и попробуй снова")
+                    }
+                }
                 return@Thread
             }
             WidgetUpdater.render(this)
-            runOnUiThread { refreshStatus() }
+            runOnUiThread {
+                if (!isFinishing && !isDestroyed) refreshStatus()
+            }
         }.start()
     }
 
@@ -3010,7 +3140,8 @@ class MainActivity : Activity() {
                 runOnUiThread { install(updateFile) }
             } catch (e: Exception) {
                 updateFile.delete()
-                say("Не получилось: ${e.message}")
+                android.util.Log.w("MyWidgets", "Update check failed", e)
+                say("Не удалось проверить или загрузить обновление. Проверь подключение к интернету")
             }
         }.start()
     }
@@ -3035,7 +3166,8 @@ class MainActivity : Activity() {
         } catch (e: Exception) {
             pendingUpdateInstallFile = null
             f.delete()
-            say("Не удалось открыть установщик: ${e.message ?: "ошибка"}")
+            android.util.Log.w("MyWidgets", "Unable to launch APK installer", e)
+            say("Не удалось открыть установщик обновления")
         }
     }
 }
