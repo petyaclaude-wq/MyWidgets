@@ -21,9 +21,12 @@ class GlassSurfaceDrawable(
     transparency: Float = 0.62f,
     private val highlights: Boolean = true,
     private val reflections: Boolean = true,
-    private val edgeEnabled: Boolean = true
+    private val edgeEnabled: Boolean = true,
+    overallAlpha: Float = 1f
 ) : Drawable() {
     private val amount = strength.coerceIn(0f, 1f)
+    private val surfaceAlpha = overallAlpha.coerceIn(0f, 1f)
+    private fun scaledAlpha(alpha: Int): Int = (alpha * surfaceAlpha).toInt().coerceIn(0, 255)
     private val transparencyAmount = transparency.coerceIn(0.08f, 0.95f)
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var filter: ColorFilter? = null
@@ -37,14 +40,14 @@ class GlassSurfaceDrawable(
         canvas.clipPath(clip)
 
         // Очень лёгкая тонировка оставляет фон видимым через поверхность.
-        val baseA = ((1f - transparencyAmount) * 112f + 7f + 12f * amount).toInt().coerceIn(8, 120)
+        val baseA = scaledAlpha(((1f - transparencyAmount) * 112f + 7f + 12f * amount).toInt().coerceIn(8, 120))
         paint.style = Paint.Style.FILL
         paint.color = Color.WHITE
         paint.shader = LinearGradient(
             b.left, b.top, b.right, b.bottom,
             intArrayOf(
-                Color.argb(26 + (58 * amount).toInt(), 255, 255, 255),
-                Color.argb(10 + (25 * amount).toInt(), 255, 255, 255),
+                Color.argb(scaledAlpha(26 + (58 * amount).toInt()), 255, 255, 255),
+                Color.argb(scaledAlpha(10 + (25 * amount).toInt()), 255, 255, 255),
                 Color.argb(baseA, Color.red(tint), Color.green(tint), Color.blue(tint))
             ),
             floatArrayOf(0f, 0.48f, 1f),
@@ -60,8 +63,8 @@ class GlassSurfaceDrawable(
         paint.shader = LinearGradient(
             0f, shine.top, 0f, shine.bottom,
             intArrayOf(
-                Color.argb(20 + (70 * amount).toInt(), 255, 255, 255),
-                Color.argb(5 + (24 * amount).toInt(), 255, 255, 255),
+                Color.argb(scaledAlpha(20 + (70 * amount).toInt()), 255, 255, 255),
+                Color.argb(scaledAlpha(5 + (24 * amount).toInt()), 255, 255, 255),
                 Color.TRANSPARENT
             ),
             null,
@@ -82,7 +85,7 @@ class GlassSurfaceDrawable(
         }
         paint.shader = LinearGradient(
             b.left, b.top, b.right, b.bottom,
-            intArrayOf(Color.TRANSPARENT, Color.argb((10 + 48 * amount).toInt(), 255, 255, 255), Color.TRANSPARENT),
+            intArrayOf(Color.TRANSPARENT, Color.argb(scaledAlpha((10 + 48 * amount).toInt()), 255, 255, 255), Color.TRANSPARENT),
             floatArrayOf(0.10f, 0.52f, 0.92f),
             Shader.TileMode.CLAMP
         )
@@ -95,19 +98,19 @@ class GlassSurfaceDrawable(
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = max(0.7f, borderWidth * (0.7f + amount * 0.8f))
         paint.strokeCap = Paint.Cap.ROUND
-        paint.color = Color.argb((20 + 92 * amount).toInt(), 255, 255, 255)
+        paint.color = Color.argb(scaledAlpha((20 + 92 * amount).toInt()), 255, 255, 255)
         canvas.drawLine(b.left + r * 0.55f, b.top + borderWidth, b.right - r * 0.55f, b.top + borderWidth, paint)
 
         // Внешняя кромка и слабая внутренняя грань создают ощущение толщины стекла.
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = max(0.8f, borderWidth * (0.9f + amount))
-        paint.color = Color.argb((45 + 155 * amount).toInt(), 255, 255, 255)
+        paint.color = Color.argb(scaledAlpha((45 + 155 * amount).toInt()), 255, 255, 255)
         canvas.drawRoundRect(b, r, r, paint)
         val inset = max(1f, borderWidth * 1.8f)
         val inner = RectF(b.left + inset, b.top + inset, b.right - inset, b.bottom - inset)
         if (inner.width() > 0f && inner.height() > 0f) {
             paint.strokeWidth = max(0.5f, borderWidth * 0.45f)
-            paint.color = Color.argb((12 + 48 * amount).toInt(), 255, 255, 255)
+            paint.color = Color.argb(scaledAlpha((12 + 48 * amount).toInt()), 255, 255, 255)
             canvas.drawRoundRect(inner, max(0f, r - inset), max(0f, r - inset), paint)
         }
         }

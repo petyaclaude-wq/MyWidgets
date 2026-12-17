@@ -139,7 +139,7 @@ class MainActivity : Activity() {
         glassOn = Store.num(this, "ui_glass_on", 0) == 1
         glassPct = Store.num(this, "ui_glass", 50)
         glassTransparency = Store.num(this, "ui_glass_transparency", 68)
-        ghostTransparency = Store.num(this, "ui_ghost_transparency", 100).coerceIn(0, 100)
+        ghostTransparency = Store.num(this, "ui_ghost_transparency", 82).coerceIn(0, 100)
         glassBlur = Store.num(this, "ui_glass_blur", 12)
         glassHighlights = Store.num(this, "ui_glass_highlights", 1) == 1
         glassReflections = Store.num(this, "ui_glass_reflections", 1) == 1
@@ -276,23 +276,38 @@ class MainActivity : Activity() {
 
     private fun styleBtn(b: Button, fill: Int, stroke: Int, radius: Int = 24) {
         val isGhost = fill == 0x00000000
-        val effectiveFill = if (isGhost) alphaOf(BG, (100 - ghostTransparency) / 100f) else fill
+        // Прозрачность регулируется у всех кнопок с изначально прозрачной/полупрозрачной заливкой.
+        val adjustable = isGhost || Color.alpha(fill) < 255
+        val baseFill = if (isGhost) BG else fill
+        val baseFillAlpha = if (isGhost) 1f else Color.alpha(fill) / 255f
+        val visibility = if (adjustable) 1f - ghostTransparency / 100f else 1f
+        val surfaceAlpha = (baseFillAlpha * visibility).coerceIn(0f, 1f)
+        val effectiveFill = alphaOf(baseFill, surfaceAlpha)
+
         val t = if (glassOn) glassPct / 100f else 0f
-        val f = if (glassOn && Color.alpha(effectiveFill) > 0) alphaOf(effectiveFill, 0.92f - 0.50f * t) else effectiveFill
-        val st = if (glassOn && stroke != 0) alphaOf(0xFFFFFFFF.toInt(), 0.30f + 0.50f * t) else stroke
+        val glassTintAlpha = if (glassOn) (0.92f - 0.50f * t) else 1f
+        val f = alphaOf(effectiveFill, surfaceAlpha * glassTintAlpha)
+        val st = if (stroke == 0) 0 else {
+            val color = if (glassOn) alphaOf(0xFFFFFFFF.toInt(), 0.30f + 0.50f * t) else stroke
+            if (adjustable) alphaOf(color, surfaceAlpha) else color
+        }
         val buttonSurface: Drawable = if (glassOn) {
             GlassSurfaceDrawable(
-                dp(radius).toFloat(), if (isGhost) BG else effectiveFill, t, dp(1).toFloat(),
-                glassTransparency / 100f * ghostTransparency / 100f,
-                glassHighlights, glassReflections, glassEdge
+                dp(radius).toFloat(), baseFill, t, dp(1).toFloat(),
+                glassTransparency / 100f,
+                glassHighlights, glassReflections, glassEdge,
+                overallAlpha = if (adjustable) surfaceAlpha else 1f
             )
         } else shape(f, radius, st)
-        b.background = RippleDrawable(ColorStateList.valueOf(0x22000000), buttonSurface, null)
-        val textSurface = if (isGhost) BG else effectiveFill
+        val rippleAlpha = if (adjustable) surfaceAlpha else 1f
+        b.background = RippleDrawable(
+            ColorStateList.valueOf(alphaOf(0x22000000, rippleAlpha)),
+            buttonSurface, null
+        )
         val textLuminance = (
-            0.2126f * Color.red(textSurface) +
-            0.7152f * Color.green(textSurface) +
-            0.0722f * Color.blue(textSurface)
+            0.2126f * Color.red(baseFill) +
+            0.7152f * Color.green(baseFill) +
+            0.0722f * Color.blue(baseFill)
         ) / 255f
         b.setTextColor(if (textLuminance < 0.48f) 0xFFF9FAFB.toInt() else 0xFF1F2937.toInt())
         b.isAllCaps = false
@@ -360,7 +375,7 @@ class MainActivity : Activity() {
         myScroll.visibility = if (i == 0) View.VISIBLE else View.GONE
         libScroll.visibility = if (i == 1) View.VISIBLE else View.GONE
         for ((k, b) in tabBtns.withIndex()) {
-            if (k == i) styleBtn(b, TONE, TONE2, 22) else styleBtn(b, 0x00000000, 0, 22)
+            if (k == i) styleBtn(b, TONE, TONE2, 22) else styleBtn(b, 0x00000000, TONE2, 22)
         }
     }
 
@@ -649,6 +664,12 @@ class MainActivity : Activity() {
         }
         p.addView(ghostTransparencyLabel)
         p.addView(ghostTransparencySeek)
+        p.addView(TextView(this).apply {
+            text = "0% — заливка видна полностью. 100% — заливка и контур скрыты, подпись остаётся."
+            textSize = 11f
+            setTextColor(SUB)
+            setPadding(dp(4), 0, dp(4), dp(4))
+        })
 
         val sw = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1119,7 +1140,7 @@ class MainActivity : Activity() {
             b.text = (if (selected) "✓ " else "") + Library.types[i]
             b.isSelected = selected
             b.typeface = Typeface.create("sans-serif", if (selected) Typeface.BOLD else Typeface.NORMAL)
-            styleBtn(b, if (selected) TONE else alphaOf(TONE, 0.18f), TONE2, 19)
+            styleBtn(b, if (selected) TONE else 0x00000000, TONE2, 19)
         }
     }
 
