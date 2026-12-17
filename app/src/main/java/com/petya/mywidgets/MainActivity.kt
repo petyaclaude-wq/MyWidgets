@@ -2574,6 +2574,7 @@ class MainActivity : Activity() {
                     val longValue = number.toString().toLongOrNull()
                         ?: throw IllegalArgumentException("Недопустимое число в настройке: $key")
                     val validLong = when {
+                        key == "net_sample_rx" || key == "net_sample_tx" -> longValue >= -1L
                         key == "weather_updated_at" || key.startsWith("net_") -> longValue >= 0L
                         key.startsWith("dd_") || key.startsWith("ds_") -> longValue in -365000L..365000L
                         else -> true
