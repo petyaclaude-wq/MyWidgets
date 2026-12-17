@@ -3,7 +3,20 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-val appVersion = (project.findProperty("appVersion") as String?) ?: "2.8.22"
+val appVersion = (project.findProperty("appVersion") as String?) ?: "2.8.23"
+val signingKeyPath = providers.environmentVariable("KS_FILE").orNull
+val signingStorePassword = providers.environmentVariable("KS_PASSWORD").orNull
+val signingKeyPassword = providers.environmentVariable("KS_KEY_PASSWORD").orNull
+val signingAlias = providers.environmentVariable("KS_ALIAS").orNull
+val signingReady = !signingKeyPath.isNullOrBlank() &&
+    !signingStorePassword.isNullOrBlank() &&
+    !signingKeyPassword.isNullOrBlank() &&
+    !signingAlias.isNullOrBlank() &&
+    file(signingKeyPath).isFile
+
+dependencyLocking {
+    lockAllConfigurations()
+}
 
 android {
     namespace = "com.petya.mywidgets"
@@ -19,24 +32,25 @@ android {
     }
 
     signingConfigs {
-        create("release") {
-            // Release APKs must be signed with the key supplied by GitHub Actions Secrets.
-            val ksFile = System.getenv("KS_FILE")
-                ?: error("KS_FILE is missing. Configure GitHub Actions Secrets.")
-            storeFile = file(ksFile)
-            storePassword = System.getenv("KS_PASSWORD")
-                ?: error("KS_PASSWORD is missing. Configure GitHub Actions Secrets.")
-            keyAlias = System.getenv("KS_ALIAS")
-                ?: error("KS_ALIAS is missing. Configure GitHub Actions Secrets.")
-            keyPassword = System.getenv("KS_KEY_PASSWORD")
-                ?: error("KS_KEY_PASSWORD is missing. Configure GitHub Actions Secrets.")
+        if (signingReady) {
+            create("release") {
+                storeFile = file(signingKeyPath!!)
+                storePassword = signingStorePassword!!
+                keyAlias = signingAlias!!
+                keyPassword = signingKeyPassword!!
+            }
         }
     }
 
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName("release")
-            isMinifyEnabled = false
+            signingConfig = if (signingReady) signingConfigs.getByName("release") else null
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
         }
     }
 
@@ -46,8 +60,8 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
     lint {
-        abortOnError = false
-        checkReleaseBuilds = false
+        abortOnError = true
+        checkReleaseBuilds = true
     }
 }
 

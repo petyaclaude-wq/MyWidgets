@@ -88,6 +88,13 @@ class MainActivity : Activity() {
 
     private val REQUEST_BACKUP_EXPORT = 4101
     private val REQUEST_BACKUP_IMPORT = 4102
+    private val RESTORE_TRANSACTION_KEY = "__internal_restore_transaction"
+    private val MAX_BACKUP_ENTRIES = 512
+    private val MAX_BACKUP_TOTAL_BYTES = 100L * 1024L * 1024L
+    private val MAX_BACKUP_ASSET_BYTES = 15L * 1024L * 1024L
+    private val MAX_BACKUP_PREFS_BYTES = 8L * 1024L * 1024L
+    private val MAX_BACKUP_MANIFEST_BYTES = 1024L * 1024L
+    private var pendingUpdateInstallFile: File? = null
 
     private val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
     private val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
@@ -195,6 +202,8 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        recoverInterruptedRestore()
+        cleanupStaleUpdateApk()
         loadTheme()
         updateSystemBars()
 
@@ -243,6 +252,10 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        pendingUpdateInstallFile?.let {
+            it.delete()
+            pendingUpdateInstallFile = null
+        }
         // Re-read the device palette when returning from Android theme settings.
         WidgetUpdater.render(this)
         refreshStatus()
@@ -2247,7 +2260,7 @@ class MainActivity : Activity() {
 
     /** Извлекает группы старых ID из нового и прежнего формата резервной копии. */
     private fun savedBackupWidgetGroups(
-        manifest: JSONObject?, saved: JSONObject, entries: Map<String, ByteArray>
+        manifest: JSONObject?, saved: JSONObject, entries: Map<String, File>
     ): LinkedHashMap<String, List<Int>> {
         val groups = linkedMapOf<String, MutableList<Int>>()
         val savedGroups = manifest?.optJSONObject("widgets")
@@ -2320,7 +2333,7 @@ class MainActivity : Activity() {
     /** Сначала сохраняет прежние ID без изменений, затем сопоставляет новые;
      * экземпляры, которых пока нет на рабочем столе, остаются в очереди. */
     private fun buildBackupIdPlan(
-        manifest: JSONObject?, saved: JSONObject, entries: Map<String, ByteArray>
+        manifest: JSONObject?, saved: JSONObject, entries: Map<String, File>
     ): BackupIdPlan {
         val currentGroups = backupWidgetGroups()
         val oldGroups = savedBackupWidgetGroups(manifest, saved, entries)
@@ -2377,115 +2390,348 @@ class MainActivity : Activity() {
         return key
     }
 
-    private fun readBackup(input: java.io.InputStream): BackupRestoreStats {
-        val entries = LinkedHashMap<String, ByteArray>()
-        var totalBytes = 0L
-        ZipInputStream(BufferedInputStream(input)).use { zip ->
-            while (true) {
-                val entry = zip.nextEntry ?: break
-                if (entry.isDirectory) {
-                    zip.closeEntry()
-                    continue
+    private fun restoreTransactionDir(): File = File(filesDir, ".restore_transaction")
+
+    /**
+     * A restore keeps the previous directories until the preferences commit is durable.
+     * The transaction marker lets the next launch finish or roll back after process death.
+     */
+    private fun recoverInterruptedRestore() {
+        val root = restoreTransactionDir()
+        if (!root.exists()) {
+            getSharedPreferences("mw", MODE_PRIVATE).edit()
+                .remove(RESTORE_TRANSACTION_KEY).commit()
+            return
+        }
+        if (!File(root, "ready").isFile) {
+            root.deleteRecursively()
+            return
+        }
+
+        val transactionId = try { File(root, "transaction_id").readText().trim() }
+            catch (_: Exception) { "" }
+        val committedId = getSharedPreferences("mw", MODE_PRIVATE)
+            .getString(RESTORE_TRANSACTION_KEY, null)
+        if (transactionId.isNotBlank() && transactionId == committedId) {
+            root.deleteRecursively()
+            getSharedPreferences("mw", MODE_PRIVATE).edit()
+                .remove(RESTORE_TRANSACTION_KEY).commit()
+            return
+        }
+
+        val oldRoot = File(root, "old")
+        for (folder in listOf("photos", "bg", "theme")) {
+            val destination = File(filesDir, folder)
+            val old = File(oldRoot, folder)
+            val originallyExisted = File(root, "had_${folder}").exists()
+            if (old.exists()) {
+                destination.deleteRecursively()
+                if (!old.renameTo(destination)) {
+                    throw IllegalStateException("Не удалось вернуть прежнюю папку $folder")
                 }
-                val out = java.io.ByteArrayOutputStream()
-                val buffer = ByteArray(8192)
-                while (true) {
-                    val count = zip.read(buffer)
-                    if (count < 0) break
-                    totalBytes += count
-                    if (totalBytes > 100L * 1024L * 1024L) {
-                        throw IllegalArgumentException("Архив слишком большой (лимит 100 МБ)")
-                    }
-                    out.write(buffer, 0, count)
-                }
-                val bytes = out.toByteArray()
-                val name = entry.name
-                val isAllowedAsset = (name.startsWith("photos/") || name.startsWith("bg/") || name.startsWith("theme/")) &&
-                    name.count { it == '/' } == 1 && name.substringAfter('/').isNotBlank() &&
-                    name.substringAfter('/') != "." && name.substringAfter('/') != ".."
-                if (name == "preferences.json" || name == "backup_manifest.json" || isAllowedAsset) {
-                    entries[name] = bytes
-                }
-                zip.closeEntry()
+            } else if (!originallyExisted) {
+                destination.deleteRecursively()
             }
+            // If the old directory existed but was not moved yet, leave it untouched.
         }
+        root.deleteRecursively()
+        getSharedPreferences("mw", MODE_PRIVATE).edit()
+            .remove(RESTORE_TRANSACTION_KEY).commit()
+    }
 
-        val prefsBytes = entries["preferences.json"]
-            ?: throw IllegalArgumentException("В архиве нет файла настроек")
-        val saved = try { JSONObject(String(prefsBytes, Charsets.UTF_8)) }
-            catch (_: Exception) { throw IllegalArgumentException("Файл настроек повреждён") }
-        val hasAssets = entries.keys.any { it.startsWith("photos/") || it.startsWith("bg/") || it.startsWith("theme/") }
-        if (saved.length() == 0 && !hasAssets) {
-            throw IllegalArgumentException("Резервная копия пустая: в ней нет настроек и файлов")
-        }
-        val manifest = entries["backup_manifest.json"]?.let {
-            try { JSONObject(String(it, Charsets.UTF_8)) } catch (_: Exception) { null }
-        }
-        val idPlan = buildBackupIdPlan(manifest, saved, entries)
-        val idMap = idPlan.mapping
+    private fun cleanupStaleUpdateApk() {
+        File(File(cacheDir, "updates"), "update.apk").delete()
+    }
 
-        // Сначала полностью проверяем и сохраняем настройки. Успешное сообщение
-        // показывается только после commit и реальной записи файлов.
-        val editor = getSharedPreferences("mw", MODE_PRIVATE).edit().clear()
-        var settingsCount = 0
+    private fun isAllowedBackupPreferenceKey(key: String): Boolean {
+        val exact = setOf(
+            "idx", "lat", "lon", "city", "temp", "desc", "weather_updated_at",
+            "wt", "wc", "wd", "wcity", "whi", "wlo", "whum", "wwind", "wfeels", "wht", "whc",
+            "ui_color", "ui_wallpaper_color", "ui_wallpaper_style", "ui_color_mode",
+            "ui_glass_on", "ui_glass", "ui_glass_transparency", "ui_ghost_transparency",
+            "ui_glass_blur", "ui_glass_highlights", "ui_glass_reflections", "ui_glass_edge",
+            "lt_pending", "lv_pending",
+            "net_sample_at", "net_sample_rx", "net_sample_tx",
+            "net_rate_down", "net_rate_up", "net_history_down"
+        )
+        if (key in exact) return true
+        if (Regex("^(?:lt|lv|note|todo|done|tally|dd|dt|ds|color|apps|folder_icon_size|folder_icon_size_large|folder_icon_size_small)_\\d{1,10}$").matches(key)) return true
+        if (Regex("^elem_(?:bg_color|text_color|icon_color|border_color|text_scale|bg_alpha|radius|border_width|shadow)_\\d{1,10}$").matches(key)) return true
+        return Regex("^__restore_pending_(?:photo|standalone_folder|library_square|library_wide|library_large|library_tall|library_folder24)$").matches(key)
+    }
+
+    private fun validateBackupPreferences(saved: JSONObject) {
+        if (saved.length() > 5000) throw IllegalArgumentException("В архиве слишком много настроек")
         val keys = saved.keys()
         while (keys.hasNext()) {
-            val oldKey = keys.next()
-            val key = remapBackupPreferenceKey(oldKey, idMap)
-            val item = saved.optJSONObject(oldKey)
-                ?: throw IllegalArgumentException("Повреждена настройка: $oldKey")
-            when (item.optString("type")) {
-                "boolean" -> editor.putBoolean(key, item.getBoolean("value"))
-                "int" -> editor.putInt(key, item.getInt("value"))
-                "long" -> editor.putLong(key, item.getLong("value"))
-                "float" -> editor.putFloat(key, item.getDouble("value").toFloat())
-                "string" -> editor.putString(key, item.getString("value"))
-                "strings" -> {
-                    val arr = item.getJSONArray("value")
-                    val set = (0 until arr.length()).map { arr.getString(it) }.toSet()
-                    editor.putStringSet(key, set)
+            val key = keys.next()
+            if (key.length > 120 || !isAllowedBackupPreferenceKey(key)) {
+                throw IllegalArgumentException("Недопустимый ключ настройки: $key")
+            }
+            val item = saved.optJSONObject(key)
+                ?: throw IllegalArgumentException("Повреждена настройка: $key")
+            val type = item.optString("type")
+            val value = item.opt("value")
+            when (type) {
+                "boolean" -> if (value !is Boolean) throw IllegalArgumentException("Повреждена настройка: $key")
+                "int" -> {
+                    val number = value as? Number ?: throw IllegalArgumentException("Повреждена настройка: $key")
+                    val d = number.toDouble()
+                    if (!d.isFinite() || d % 1.0 != 0.0 || d < Int.MIN_VALUE || d > Int.MAX_VALUE) {
+                        throw IllegalArgumentException("Недопустимое число в настройке: $key")
+                    }
                 }
-                else -> throw IllegalArgumentException("Неизвестный тип настройки: $oldKey")
+                "long" -> {
+                    val number = value as? Number ?: throw IllegalArgumentException("Повреждена настройка: $key")
+                    if (number.toString().toLongOrNull() == null) {
+                        throw IllegalArgumentException("Недопустимое число в настройке: $key")
+                    }
+                }
+                "float" -> {
+                    val number = (value as? Number)?.toDouble()
+                        ?: throw IllegalArgumentException("Повреждена настройка: $key")
+                    if (!number.isFinite() || kotlin.math.abs(number) > 100_000_000.0) {
+                        throw IllegalArgumentException("Недопустимое число в настройке: $key")
+                    }
+                }
+                "string" -> {
+                    val text = value as? String ?: throw IllegalArgumentException("Повреждена настройка: $key")
+                    if (text.length > 16_384) throw IllegalArgumentException("Слишком длинное значение настройки: $key")
+                    when (key) {
+                        "lat" -> if (text.toDoubleOrNull()?.let { it.isFinite() && it in -90.0..90.0 } != true) {
+                            throw IllegalArgumentException("Некорректная широта в резервной копии")
+                        }
+                        "lon" -> if (text.toDoubleOrNull()?.let { it.isFinite() && it in -180.0..180.0 } != true) {
+                            throw IllegalArgumentException("Некорректная долгота в резервной копии")
+                        }
+                    }
+                    if (key.startsWith("__restore_pending_")) {
+                        val ids = text.split(',').filter { it.isNotBlank() }
+                        if (ids.size > 512 || ids.any { it.toIntOrNull()?.let { id -> id >= 0 } != true }) {
+                            throw IllegalArgumentException("Некорректный список виджетов в резервной копии")
+                        }
+                    }
+                }
+                "strings" -> {
+                    val array = value as? JSONArray ?: throw IllegalArgumentException("Повреждена настройка: $key")
+                    if (array.length() > 500) throw IllegalArgumentException("Слишком много значений настройки: $key")
+                    for (i in 0 until array.length()) {
+                        val entry = array.opt(i) as? String
+                            ?: throw IllegalArgumentException("Повреждена настройка: $key")
+                        if (entry.length > 1024) throw IllegalArgumentException("Слишком длинное значение настройки: $key")
+                    }
+                }
+                else -> throw IllegalArgumentException("Неизвестный тип настройки: $key")
             }
-            settingsCount++
         }
-        for (group in listOf(
-            "photo", "standalone_folder", "library_square", "library_wide",
-            "library_large", "library_tall", "library_folder24"
-        )) {
-            val waiting = idPlan.pending[group].orEmpty()
-            val key = "__restore_pending_$group"
-            if (waiting.isEmpty()) editor.remove(key)
-            else editor.putString(key, waiting.joinToString(","))
-        }
-        if (!editor.commit()) throw IllegalStateException("Android не сохранил восстановленные настройки")
+    }
 
-        // Восстанавливаем папки целиком, иначе старые изображения, отсутствовавшие
-        // в копии, продолжали бы отображаться после импорта.
-        for (folder in listOf("photos", "bg", "theme")) {
-            val dir = File(filesDir, folder)
-            dir.listFiles()?.forEach { file -> if (file.isFile) file.delete() }
-            dir.mkdirs()
+    private fun validateBackupImage(file: File, relativeName: String) {
+        val extension = relativeName.substringAfterLast('.', "").lowercase()
+        if (extension !in setOf("jpg", "jpeg", "png", "webp")) {
+            throw IllegalArgumentException("Неподдерживаемый формат изображения: $relativeName")
         }
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, bounds)
+        val pixels = bounds.outWidth.toLong() * bounds.outHeight.toLong()
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0 ||
+            bounds.outWidth > 12000 || bounds.outHeight > 12000 || pixels > 16_000_000L) {
+            throw IllegalArgumentException("Некорректное или слишком большое изображение: $relativeName")
+        }
+    }
 
-        var assetCount = 0
-        for ((path, bytes) in entries) {
-            val parts = path.split('/')
-            if (parts.size != 2 || parts[0] !in listOf("photos", "bg", "theme")) continue
-            var fileName = parts[1]
-            if (fileName.contains('\\') || fileName == "." || fileName == "..") continue
-            if (parts[0] == "bg") {
-                val dot = fileName.lastIndexOf('.')
-                val base = if (dot > 0) fileName.substring(0, dot) else fileName
-                val ext = if (dot > 0) fileName.substring(dot) else ""
-                val oldId = base.toIntOrNull()
-                if (oldId != null) fileName = (idMap[oldId] ?: oldId).toString() + ext
+    private fun readBackup(input: java.io.InputStream): BackupRestoreStats {
+        recoverInterruptedRestore()
+        val transactionRoot = restoreTransactionDir()
+        if (transactionRoot.exists()) transactionRoot.deleteRecursively()
+        val extractedRoot = File(transactionRoot, "extracted").apply { mkdirs() }
+        val entries = LinkedHashMap<String, File>()
+        var totalBytes = 0L
+        var entryCount = 0
+
+        try {
+            ZipInputStream(BufferedInputStream(input)).use { zip ->
+                while (true) {
+                    val entry = zip.nextEntry ?: break
+                    entryCount++
+                    if (entryCount > MAX_BACKUP_ENTRIES) {
+                        throw IllegalArgumentException("В архиве слишком много записей")
+                    }
+                    if (entry.isDirectory) {
+                        throw IllegalArgumentException("Архив содержит недопустимую папку: ${entry.name}")
+                    }
+
+                    val name = entry.name
+                    val isPreferences = name == "preferences.json"
+                    val isManifest = name == "backup_manifest.json"
+                    val parts = name.split('/')
+                    val isAsset = parts.size == 2 &&
+                        parts[0] in listOf("photos", "bg", "theme") &&
+                        parts[1].isNotBlank() && parts[1] != "." && parts[1] != ".." &&
+                        !parts[1].startsWith(".") &&
+                        parts[1].all { it.isLetterOrDigit() || it == '_' || it == '-' || it == '.' } &&
+                        parts[1].length <= 120 &&
+                        parts[1].substringAfterLast('.', "").lowercase() in setOf("jpg", "jpeg", "png", "webp")
+                    if (!isPreferences && !isManifest && !isAsset) {
+                        throw IllegalArgumentException("В архиве есть недопустимый файл: $name")
+                    }
+                    if (entries.containsKey(name)) {
+                        throw IllegalArgumentException("В архиве повторяется файл: $name")
+                    }
+
+                    val limit = when {
+                        isPreferences -> MAX_BACKUP_PREFS_BYTES
+                        isManifest -> MAX_BACKUP_MANIFEST_BYTES
+                        else -> MAX_BACKUP_ASSET_BYTES
+                    }
+                    if (entry.size > limit) throw IllegalArgumentException("Файл в резервной копии слишком большой: $name")
+
+                    val target = File(extractedRoot, name)
+                    val canonicalRoot = extractedRoot.canonicalFile
+                    if (!target.canonicalFile.path.startsWith(canonicalRoot.path + File.separator)) {
+                        throw IllegalArgumentException("Недопустимый путь в архиве: $name")
+                    }
+                    target.parentFile?.mkdirs()
+                    var entryBytes = 0L
+                    val buffer = ByteArray(8192)
+                    java.io.BufferedOutputStream(java.io.FileOutputStream(target)).use { out ->
+                        while (true) {
+                            val count = zip.read(buffer)
+                            if (count < 0) break
+                            entryBytes += count
+                            totalBytes += count
+                            if (entryBytes > limit || totalBytes > MAX_BACKUP_TOTAL_BYTES) {
+                                throw IllegalArgumentException("Архив превышает допустимый размер")
+                            }
+                            out.write(buffer, 0, count)
+                        }
+                    }
+                    entries[name] = target
+                    zip.closeEntry()
+                }
             }
-            val target = File(File(filesDir, parts[0]), fileName)
-            target.outputStream().use { it.write(bytes) }
-            assetCount++
+
+            val prefsFile = entries["preferences.json"]
+                ?: throw IllegalArgumentException("В архиве нет файла настроек")
+            val saved = try { JSONObject(prefsFile.readText(Charsets.UTF_8)) }
+                catch (_: Exception) { throw IllegalArgumentException("Файл настроек повреждён") }
+            validateBackupPreferences(saved)
+
+            val manifestFile = entries["backup_manifest.json"]
+            val manifest = if (manifestFile != null) {
+                val parsed = try { JSONObject(manifestFile.readText(Charsets.UTF_8)) }
+                    catch (_: Exception) { throw IllegalArgumentException("Манифест резервной копии повреждён") }
+                val format = parsed.optInt("formatVersion", -1)
+                if (format !in 1..2 || parsed.optJSONObject("widgets") == null) {
+                    throw IllegalArgumentException("Неизвестный формат резервной копии")
+                }
+                parsed
+            } else null
+
+            val assetEntries = entries.filterKeys { it.startsWith("photos/") || it.startsWith("bg/") || it.startsWith("theme/") }
+            if (saved.length() == 0 && assetEntries.isEmpty()) {
+                throw IllegalArgumentException("Резервная копия пустая: в ней нет настроек и файлов")
+            }
+            for ((name, file) in assetEntries) validateBackupImage(file, name)
+
+            val idPlan = buildBackupIdPlan(manifest, saved, entries)
+            val stagedRoot = File(transactionRoot, "staged")
+            val oldRoot = File(transactionRoot, "old")
+            stagedRoot.mkdirs()
+            oldRoot.mkdirs()
+            for (folder in listOf("photos", "bg", "theme")) File(stagedRoot, folder).mkdirs()
+
+            val stagedNames = HashSet<String>()
+            var assetCount = 0
+            for ((path, source) in assetEntries) {
+                val parts = path.split('/')
+                var fileName = parts[1]
+                if (parts[0] == "bg") {
+                    val dot = fileName.lastIndexOf('.')
+                    val base = if (dot > 0) fileName.substring(0, dot) else fileName
+                    val extension = if (dot > 0) fileName.substring(dot) else ""
+                    val oldId = base.toIntOrNull()
+                    if (oldId != null) fileName = (idPlan.mapping[oldId] ?: oldId).toString() + extension
+                }
+                val relative = "${parts[0]}/$fileName"
+                if (!stagedNames.add(relative)) {
+                    throw IllegalArgumentException("После сопоставления ID совпали имена файлов: $relative")
+                }
+                val destination = File(File(stagedRoot, parts[0]), fileName)
+                source.copyTo(destination, overwrite = false)
+                assetCount++
+            }
+
+            val transactionId = java.util.UUID.randomUUID().toString()
+            File(transactionRoot, "transaction_id").writeText(transactionId)
+            for (folder in listOf("photos", "bg", "theme")) {
+                val current = File(filesDir, folder)
+                if (current.exists()) {
+                    if (!current.isDirectory) throw IllegalStateException("Папка $folder повреждена")
+                    File(transactionRoot, "had_$folder").createNewFile()
+                }
+            }
+            File(transactionRoot, "ready").writeText("1")
+
+            for (folder in listOf("photos", "bg", "theme")) {
+                val current = File(filesDir, folder)
+                val old = File(oldRoot, folder)
+                val staged = File(stagedRoot, folder)
+                if (current.exists() && !current.renameTo(old)) {
+                    throw IllegalStateException("Не удалось сохранить прежнюю папку $folder")
+                }
+                if (!staged.renameTo(current)) {
+                    throw IllegalStateException("Не удалось установить новую папку $folder")
+                }
+            }
+
+            val editor = getSharedPreferences("mw", MODE_PRIVATE).edit().clear()
+            var settingsCount = 0
+            val keys = saved.keys()
+            while (keys.hasNext()) {
+                val oldKey = keys.next()
+                val key = remapBackupPreferenceKey(oldKey, idPlan.mapping)
+                val item = saved.getJSONObject(oldKey)
+                when (item.getString("type")) {
+                    "boolean" -> editor.putBoolean(key, item.getBoolean("value"))
+                    "int" -> editor.putInt(key, item.getInt("value"))
+                    "long" -> editor.putLong(key, item.getLong("value"))
+                    "float" -> editor.putFloat(key, item.getDouble("value").toFloat())
+                    "string" -> editor.putString(key, item.getString("value"))
+                    "strings" -> {
+                        val array = item.getJSONArray("value")
+                        val set = (0 until array.length()).map { array.getString(it) }.toSet()
+                        editor.putStringSet(key, set)
+                    }
+                }
+                settingsCount++
+            }
+            for (group in listOf(
+                "photo", "standalone_folder", "library_square", "library_wide",
+                "library_large", "library_tall", "library_folder24"
+            )) {
+                val waiting = idPlan.pending[group].orEmpty()
+                val key = "__restore_pending_$group"
+                if (waiting.isEmpty()) editor.remove(key)
+                else editor.putString(key, waiting.joinToString(","))
+            }
+            editor.putString(RESTORE_TRANSACTION_KEY, transactionId)
+            if (!editor.commit()) throw IllegalStateException("Android не сохранил восстановленные настройки")
+
+            // The committed marker makes recovery finalize rather than roll back if cleanup is interrupted.
+            transactionRoot.deleteRecursively()
+            getSharedPreferences("mw", MODE_PRIVATE).edit().remove(RESTORE_TRANSACTION_KEY).commit()
+            return BackupRestoreStats(settingsCount, assetCount, idPlan.pending.values.sumOf { it.size })
+        } catch (e: Exception) {
+            try { recoverInterruptedRestore() } catch (rollback: Exception) {
+                throw IllegalStateException(
+                    "Восстановление прервано, автоматический откат не завершился: ${rollback.message}",
+                    e
+                )
+            }
+            transactionRoot.deleteRecursively()
+            throw e
         }
-        return BackupRestoreStats(settingsCount, assetCount, idPlan.pending.values.sumOf { it.size })
     }
 
     // ---------- Геолокация и погода ----------
@@ -2601,6 +2847,7 @@ class MainActivity : Activity() {
 
     private fun checkUpdate() {
         say("Проверяю обновление…")
+        val updateFile = File(File(cacheDir, "updates").apply { mkdirs() }, "update.apk")
         Thread {
             try {
                 val j = JSONObject(
@@ -2609,7 +2856,9 @@ class MainActivity : Activity() {
                 val tag = Regex("^(?:build-|v\\d+\\.\\d+\\.\\d+-build-)(\\d{1,6})$").matchEntire(j.getString("tag_name"))
                     ?: throw IllegalStateException("неожиданное имя версии")
                 val remote = tag.groupValues[1].toInt()
-                val cur = packageManager.getPackageInfo(packageName, 0).versionCode
+                val installedInfo = packageManager.getPackageInfo(packageName, 0)
+                val cur = if (android.os.Build.VERSION.SDK_INT >= 28) installedInfo.longVersionCode
+                    else installedInfo.versionCode.toLong()
                 if (remote <= cur) {
                     say("Стоит последняя версия (сборка $cur)")
                     return@Thread
@@ -2624,44 +2873,51 @@ class MainActivity : Activity() {
                     throw IllegalStateException("в релизе нет нужного файла")
                 }
                 say("Качаю сборку $remote…")
-                val dir = File(cacheDir, "updates").apply { mkdirs() }
-                val f = File(dir, "update.apk")
-                Net.download(url, f)
+                Net.download(url, updateFile)
 
                 // проверяем скачанный файл до установки: тот же пакет, новее, подписан нашим ключом
                 val flags = sigFlag()
-                val archive = packageManager.getPackageArchiveInfo(f.path, flags)
+                val archive = packageManager.getPackageArchiveInfo(updateFile.path, flags)
                 val installed = packageManager.getPackageInfo(packageName, flags)
                 val ok = archive != null &&
                     archive.packageName == packageName &&
-                    archive.versionCode > cur &&
+                    (if (android.os.Build.VERSION.SDK_INT >= 28) archive.longVersionCode else archive.versionCode.toLong()) > cur &&
                     signerHashes(archive).isNotEmpty() &&
                     signerHashes(archive) == signerHashes(installed)
                 if (!ok) {
-                    f.delete()
+                    updateFile.delete()
                     say("Файл обновления не прошёл проверку подписи. Установка отменена.")
                     return@Thread
                 }
-                runOnUiThread { install(f) }
+                runOnUiThread { install(updateFile) }
             } catch (e: Exception) {
+                updateFile.delete()
                 say("Не получилось: ${e.message}")
             }
         }.start()
     }
 
     private fun install(f: File) {
-        if (!packageManager.canRequestPackageInstalls()) {
-            say("Разреши установку из этого приложения и нажми «Обновить приложение» ещё раз")
+        try {
+            if (!packageManager.canRequestPackageInstalls()) {
+                pendingUpdateInstallFile = f
+                say("Разреши установку из этого приложения и нажми «Обновить приложение» ещё раз")
+                startActivity(
+                    Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))
+                )
+                return
+            }
+            val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", f)
+            pendingUpdateInstallFile = f
             startActivity(
-                Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))
+                Intent(Intent.ACTION_VIEW)
+                    .setDataAndType(uri, "application/vnd.android.package-archive")
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             )
-            return
+        } catch (e: Exception) {
+            pendingUpdateInstallFile = null
+            f.delete()
+            say("Не удалось открыть установщик: ${e.message ?: "ошибка"}")
         }
-        val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", f)
-        startActivity(
-            Intent(Intent.ACTION_VIEW)
-                .setDataAndType(uri, "application/vnd.android.package-archive")
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        )
     }
 }

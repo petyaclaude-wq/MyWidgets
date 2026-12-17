@@ -34,17 +34,38 @@ class QrScanActivity:ComponentActivity(){
     private fun showResult(contents:String){
         if(isFinishing||isDestroyed)return
         val parsed=try{Uri.parse(contents)}catch(_:Exception){null}
-        val safeLink=parsed?.takeIf{it.scheme.equals("https",true)||it.scheme.equals("http",true)}
+        val safeLink=parsed?.takeIf{
+            (it.scheme.equals("https",true)||it.scheme.equals("http",true)) &&
+                !it.host.isNullOrBlank()
+        }
         val dialog=AlertDialog.Builder(this).setTitle("QR-код распознан").setMessage(contents)
             .setNeutralButton("Скопировать"){_,_->
                 val clipboard=getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
                 clipboard.setPrimaryClip(ClipData.newPlainText("QR-код",contents))
                 Toast.makeText(this,"Скопировано",Toast.LENGTH_SHORT).show();finish()
             }.setNegativeButton("Закрыть"){_,_->finish()}
-        if(safeLink!=null)dialog.setPositiveButton("Открыть ссылку"){_,_->
-            try{startActivity(Intent(Intent.ACTION_VIEW,safeLink))}
-            catch(_:Exception){Toast.makeText(this,"Не удалось открыть ссылку",Toast.LENGTH_SHORT).show()}
-            finish()
+        if(safeLink!=null){
+            val host = try {
+                java.net.IDN.toASCII(safeLink.host.orEmpty(), java.net.IDN.USE_STD3_ASCII_RULES)
+            } catch (_: Exception) { safeLink.host.orEmpty() }
+            val insecureHttp = safeLink.scheme.equals("http", true)
+            val openLink = {
+                try{startActivity(Intent(Intent.ACTION_VIEW,safeLink))}
+                catch(_:Exception){Toast.makeText(this,"Не удалось открыть ссылку",Toast.LENGTH_SHORT).show()}
+                finish()
+            }
+            if(insecureHttp){
+                dialog.setPositiveButton("Проверить ссылку"){_,_->
+                    AlertDialog.Builder(this)
+                        .setTitle("Сайт без HTTPS")
+                        .setMessage("Адрес: $host\n\nСоединение HTTP не шифруется. Данные могут быть перехвачены или изменены. Открывай ссылку только если доверяешь этому сайту.")
+                        .setPositiveButton("Открыть сайт"){_,_->openLink()}
+                        .setNegativeButton("Отмена",null)
+                        .show()
+                }
+            }else{
+                dialog.setPositiveButton("Открыть ссылку"){_,_->openLink()}
+            }
         }
         dialog.setOnCancelListener{finish()}.show()
     }

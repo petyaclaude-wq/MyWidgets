@@ -10,7 +10,6 @@ import android.media.session.MediaSessionManager
 import android.os.Build
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
-import android.provider.Settings
 import android.widget.Toast
 
 /** Receives media-session notifications. The user explicitly grants notification access in Android settings. */
@@ -97,9 +96,12 @@ object MusicSessions {
 
     fun requestAccess(context: Context) {
         try {
-            context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            context.startActivity(
+                Intent(context, MusicAccessActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
         } catch (_: Exception) {
-            Toast.makeText(context, "Открой настройки Android → Доступ к уведомлениям", Toast.LENGTH_LONG).show()
+            Toast.makeText(context, "Открой My Widgets и нажми «Подключить музыку», чтобы увидеть объяснение разрешения", Toast.LENGTH_LONG).show()
         }
     }
 }
