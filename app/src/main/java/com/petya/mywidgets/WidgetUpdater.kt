@@ -91,9 +91,7 @@ object WidgetUpdater {
     private fun buildFolder(ctx: Context, mgr: AppWidgetManager, id: Int): RemoteViews {
         val rv = RemoteViews(ctx.packageName, R.layout.folder_widget)
         val (wdp, hdp) = sizeDp(ctx, mgr, id)
-        val systemFolderTheme = SystemThemeColors.theme(
-            ctx, Theme(Store.DEF_FOLDER, 0xFFFFFFFF.toInt(), 0xFFFFFFFF.toInt())
-        )
+        val systemFolderTheme = SystemThemeColors.theme(ctx, systemThemeFallback(ctx))
         val defaultFolderBg = if (Store.has(ctx, "color_$id")) {
             Store.colorOf(ctx, id, Store.DEF_FOLDER)
         } else {
@@ -277,9 +275,7 @@ object WidgetUpdater {
             }
         }
         if (photoMode && !hasImage) {
-            val photoTheme = SystemThemeColors.theme(
-                ctx, Theme(0xFF172554.toInt(), 0xFFFFFFFF.toInt(), 0xFF6366F1.toInt())
-            )
+            val photoTheme = SystemThemeColors.theme(ctx, systemThemeFallback(ctx))
             val p = Paint().apply {
                 shader = LinearGradient(
                     0f, 0f, wi.toFloat(), hi.toFloat(),
@@ -312,6 +308,16 @@ object WidgetUpdater {
         oc.drawBitmap(content, 0f, 0f, p)
         content.recycle()
         return out
+    }
+
+    private fun systemThemeFallback(ctx: Context): Theme {
+        val night = (ctx.resources.configuration.uiMode and
+            Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        return if (night) {
+            Theme(0xFF171923.toInt(), 0xFFF9FAFB.toInt(), 0xFF9CA3AF.toInt())
+        } else {
+            Theme(0xFFF8FAFC.toInt(), 0xFF111827.toInt(), 0xFF64748B.toInt())
+        }
     }
 
     private fun mixColor(from: Int, to: Int, amount: Float): Int {
