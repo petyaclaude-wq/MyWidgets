@@ -76,6 +76,7 @@ class MainActivity : Activity() {
     private lateinit var glassSwitch: Switch
     private lateinit var glassSeek: SeekBar
     private lateinit var glassLabel: TextView
+    private lateinit var ghostTransparencySeek: SeekBar
     private val tabBtns = mutableListOf<Button>()
     private val chipBtns = mutableListOf<Button>()
     private val previewExecutor = Executors.newSingleThreadExecutor()
@@ -113,6 +114,7 @@ class MainActivity : Activity() {
     private var glassOn = false
     private var glassPct = 50
     private var glassTransparency = 68
+    private var ghostTransparency = 100
     private var glassBlur = 12
     private var glassHighlights = true
     private var glassReflections = true
@@ -137,6 +139,7 @@ class MainActivity : Activity() {
         glassOn = Store.num(this, "ui_glass_on", 0) == 1
         glassPct = Store.num(this, "ui_glass", 50)
         glassTransparency = Store.num(this, "ui_glass_transparency", 68)
+        ghostTransparency = Store.num(this, "ui_ghost_transparency", 100).coerceIn(0, 100)
         glassBlur = Store.num(this, "ui_glass_blur", 12)
         glassHighlights = Store.num(this, "ui_glass_highlights", 1) == 1
         glassReflections = Store.num(this, "ui_glass_reflections", 1) == 1
@@ -272,17 +275,20 @@ class MainActivity : Activity() {
     }
 
     private fun styleBtn(b: Button, fill: Int, stroke: Int, radius: Int = 24) {
+        val isGhost = fill == 0x00000000
+        val effectiveFill = if (isGhost) alphaOf(BG, (100 - ghostTransparency) / 100f) else fill
         val t = if (glassOn) glassPct / 100f else 0f
-        val f = if (glassOn && Color.alpha(fill) > 0) alphaOf(fill, 0.92f - 0.50f * t) else fill
+        val f = if (glassOn && Color.alpha(effectiveFill) > 0) alphaOf(effectiveFill, 0.92f - 0.50f * t) else effectiveFill
         val st = if (glassOn && stroke != 0) alphaOf(0xFFFFFFFF.toInt(), 0.30f + 0.50f * t) else stroke
         val buttonSurface: Drawable = if (glassOn) {
             GlassSurfaceDrawable(
-                dp(radius).toFloat(), if (fill == 0x00000000) BG else fill, t, dp(1).toFloat(),
-                glassTransparency / 100f, glassHighlights, glassReflections, glassEdge
+                dp(radius).toFloat(), if (isGhost) BG else effectiveFill, t, dp(1).toFloat(),
+                glassTransparency / 100f * ghostTransparency / 100f,
+                glassHighlights, glassReflections, glassEdge
             )
         } else shape(f, radius, st)
         b.background = RippleDrawable(ColorStateList.valueOf(0x22000000), buttonSurface, null)
-        val textSurface = if (fill == 0x00000000) BG else fill
+        val textSurface = if (isGhost) BG else effectiveFill
         val textLuminance = (
             0.2126f * Color.red(textSurface) +
             0.7152f * Color.green(textSurface) +
@@ -291,7 +297,7 @@ class MainActivity : Activity() {
         b.setTextColor(if (textLuminance < 0.48f) 0xFFF9FAFB.toInt() else 0xFF1F2937.toInt())
         b.isAllCaps = false
         b.stateListAnimator = null
-        b.tag = (if (fill == 0x00000000) "ghost:" else "btn:") + radius
+        b.tag = (if (isGhost) "ghost:" else "btn:") + radius
     }
 
     private fun btn(t: String, a: () -> Unit) = Button(this).apply {
@@ -428,6 +434,9 @@ class MainActivity : Activity() {
         glassSeek.thumbTintList = ColorStateList.valueOf(INK)
         glassSeek.progressTintList = ColorStateList.valueOf(INK)
         glassSeek.progressBackgroundTintList = ColorStateList.valueOf(TONE2)
+        ghostTransparencySeek.thumbTintList = ColorStateList.valueOf(INK)
+        ghostTransparencySeek.progressTintList = ColorStateList.valueOf(INK)
+        ghostTransparencySeek.progressBackgroundTintList = ColorStateList.valueOf(TONE2)
     }
 
     // ---------- Плавное разворачивание ----------
@@ -615,6 +624,31 @@ class MainActivity : Activity() {
         }
         buttonResetButton = buttonReset
         p.addView(buttonReset, lp(MATCH, WRAP, 6))
+
+        p.addView(label("Прозрачность прозрачных кнопок"))
+        val ghostTransparencyLabel = TextView(this).apply {
+            text = "$ghostTransparency%"
+            textSize = 13f
+            setTextColor(SUB)
+            setPadding(dp(4), dp(4), 0, 0)
+        }
+        ghostTransparencySeek = SeekBar(this).apply {
+            max = 20
+            progress = ghostTransparency / 5
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    if (!fromUser) return
+                    ghostTransparency = progress * 5
+                    Store.setNum(this@MainActivity, "ui_ghost_transparency", ghostTransparency)
+                    ghostTransparencyLabel.text = "$ghostTransparency%"
+                    applyTheme()
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
+                override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
+            })
+        }
+        p.addView(ghostTransparencyLabel)
+        p.addView(ghostTransparencySeek)
 
         val sw = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1860,7 +1894,8 @@ class MainActivity : Activity() {
             providerName == FolderWidget::class.java.name ||
             providerName == LibraryWidgetFolder24::class.java.name
         val iconSizeKey = "folder_icon_size_$id"
-        var iconSizePercent = Store.num(this, iconSizeKey, 100).coerceIn(60, 120)
+        var iconSizePercent = (((Store.num(this, iconSizeKey, 100).coerceIn(60, 120) + 2) / 5) * 5).coerceIn(60, 120)
+        Store.setNum(this, iconSizeKey, iconSizePercent)
         val smallestSlot = slotRects.minOfOrNull { it.width() } ?: 0f
         fun isLargeSlot(index: Int): Boolean =
             (slotRects.getOrNull(index)?.width() ?: 0f) > smallestSlot * 1.20f
@@ -1888,12 +1923,12 @@ class MainActivity : Activity() {
                     textSize = 13f
                 }
                 val sizeSeek = SeekBar(this).apply {
-                    max = 60
-                    progress = iconSizePercent - 60
+                    max = 12
+                    progress = (iconSizePercent - 60) / 5
                     setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                         override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
                             if (!fromUser) return
-                            iconSizePercent = (progress + 60).coerceIn(60, 120)
+                            iconSizePercent = (60 + progress * 5).coerceIn(60, 120)
                             Store.setNum(this@MainActivity, iconSizeKey, iconSizePercent)
                             sizeLabel.text = "Размер иконок: ${iconSizePercent}%"
                         }
