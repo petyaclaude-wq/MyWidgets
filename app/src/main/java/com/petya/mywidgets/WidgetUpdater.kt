@@ -89,7 +89,10 @@ object WidgetUpdater {
     }
 
     private fun buildFolder(ctx: Context, mgr: AppWidgetManager, id: Int): RemoteViews {
-        val rv = RemoteViews(ctx.packageName, R.layout.folder_widget)
+        // Standalone folders now use the same renderer and 4×2 wide layout
+        // as the editor preview. The previous fixed 2×4 ImageView grid caused
+        // visible icons and their launch targets to occupy different positions.
+        val rv = RemoteViews(ctx.packageName, R.layout.lib_folder)
         val (wdp, hdp) = sizeDp(ctx, mgr, id)
         val systemFolderTheme = SystemThemeColors.theme(ctx, systemThemeFallback(ctx))
         val defaultFolderBg = if (Store.has(ctx, "color_$id")) {
@@ -97,36 +100,20 @@ object WidgetUpdater {
         } else {
             systemFolderTheme.bg
         }
-        rv.setImageViewBitmap(R.id.bg, background(ctx, id, wdp, hdp, defaultFolderBg, false))
 
-        val pm = ctx.packageManager
-        val apps = Store.apps(ctx, id)
-        var shown = 0
-        for (k in slots.indices) {
-            val pkg = apps.getOrNull(k)
-            val intent = if (pkg == null) null else pm.getLaunchIntentForPackage(pkg)
-            val icon = if (pkg == null) null else try {
-                SystemThemeColors.appIconBitmap(ctx, pkg, 96)
-            } catch (_: Exception) {
-                null
-            }
-            if (pkg == null || intent == null || icon == null) {
-                rv.setViewVisibility(slots[k], View.INVISIBLE)
-                continue
-            }
-            shown++
-            rv.setViewVisibility(slots[k], View.VISIBLE)
-            rv.setImageViewBitmap(slots[k], icon)
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            rv.setOnClickPendingIntent(
-                slots[k],
-                PendingIntent.getActivity(
-                    ctx, id * 20 + k, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                )
-            )
-        }
-        rv.setViewVisibility(R.id.hint, if (shown == 0) View.VISIBLE else View.GONE)
-        rv.setOnClickPendingIntent(R.id.root, openApp(ctx, id))
+        // Keep the existing custom image/colour background, then paint the
+        // icons with the exact same DrawFolder geometry used for hit targets.
+        val bitmap = background(ctx, id, wdp, hdp, defaultFolderBg, false)
+        val canvas = Canvas(bitmap)
+        val q = Q(
+            ctx, id, canvas, bitmap.width.toFloat(), bitmap.height.toFloat(),
+            Theme(defaultFolderBg, systemFolderTheme.fg, systemFolderTheme.accent)
+        )
+        DrawFolder.draw(q, 10)
+
+        rv.setImageViewBitmap(R.id.lib_bg, bitmap)
+        rv.setOnClickPendingIntent(R.id.lib_root, openApp(ctx, id))
+        bindFolder(ctx, rv, id, 10, wdp, hdp)
         return rv
     }
 
