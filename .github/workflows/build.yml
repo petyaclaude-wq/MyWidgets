@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       release_version:
-        description: "Версия приложения для официального релиза (например, 2.8.23)"
+        description: "Версия приложения для официального релиза (например, 2.8.24)"
         required: true
-        default: "2.8.23"
+        default: "2.8.24"
 
 permissions:
   contents: read
@@ -31,12 +31,15 @@ jobs:
         with:
           gradle-version: 8.7
 
-      - name: Verify committed dependency locks
-        run: gradle :app:dependencies --configuration releaseRuntimeClasspath
+      - name: Verify locked release dependencies
+        run: |
+          set -euo pipefail
+          gradle :app:dependencies --configuration releaseCompileClasspath
+          gradle :app:dependencies --configuration releaseRuntimeClasspath
 
       - name: Run Android Lint and build unsigned release APK
         env:
-          APP_VERSION: ${{ github.event.inputs.release_version || '2.8.23' }}
+          APP_VERSION: ${{ github.event.inputs.release_version || '2.8.24' }}
         run: |
           set -euo pipefail
           if ! [[ "$APP_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
@@ -46,15 +49,14 @@ jobs:
           gradle :app:lintRelease :app:assembleRelease \
             -PversionCode=${{ github.run_number }} -PappVersion="$APP_VERSION"
 
-
-  release:
-    name: Signed official release
+  signed_build:
+    name: Sign official APK
     needs: verify
     if: ${{ github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[official-release]') }}
     runs-on: ubuntu-latest
     environment: release
     permissions:
-      contents: write
+      contents: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
 
@@ -71,8 +73,8 @@ jobs:
         with:
           packages: platform-tools
 
-      - name: Install Android build tools
-        run: sdkmanager "build-tools;34.0.0"
+      - name: Install Android SDK platform and build tools
+        run: sdkmanager "platforms;android-34" "build-tools;34.0.0"
 
       - name: Restore signing key
         env:
@@ -91,13 +93,13 @@ jobs:
           printf '%s' "$SIGNING_KEY_BASE64" | base64 --decode > app/mywidgets-release.jks
           chmod 600 app/mywidgets-release.jks
 
-      - name: Build signed APK
+      - name: Build and verify signed APK
         env:
           KS_FILE: mywidgets-release.jks
           KS_PASSWORD: ${{ secrets.KS_PASSWORD }}
           KS_KEY_PASSWORD: ${{ secrets.KS_KEY_PASSWORD }}
           KS_ALIAS: ${{ secrets.KS_ALIAS }}
-          APP_VERSION: ${{ github.event.inputs.release_version || '2.8.23' }}
+          APP_VERSION: ${{ github.event.inputs.release_version || '2.8.24' }}
         run: |
           set -euo pipefail
           if ! [[ "$APP_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
@@ -106,17 +108,47 @@ jobs:
           fi
           gradle :app:assembleRelease -PversionCode=${{ github.run_number }} -PappVersion="$APP_VERSION"
           cp app/build/outputs/apk/release/app-release.apk MyWidgets.apk
+          test -s MyWidgets.apk
           "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose --print-certs MyWidgets.apk
-
-      - name: Publish official release
-        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65
-        with:
-          tag_name: v${{ github.event.inputs.release_version || '2.8.23' }}-build-${{ github.run_number }}
-          name: My Widgets v${{ github.event.inputs.release_version || '2.8.23' }}
-          body_path: CHANGELOG.md
-          files: MyWidgets.apk
-          fail_on_unmatched_files: true
+          sha256sum MyWidgets.apk
 
       - name: Remove signing key
         if: always()
         run: rm -f app/mywidgets-release.jks
+
+      - name: Upload verified APK for publication
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: signed-mywidgets-apk
+          path: MyWidgets.apk
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    name: Publish GitHub release
+    needs: signed_build
+    if: ${{ github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[official-release]') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+
+      - name: Download verified APK
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: signed-mywidgets-apk
+          path: .
+
+      - name: Verify publication input
+        run: test -s MyWidgets.apk
+
+      - name: Publish official release
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65
+        with:
+          tag_name: v${{ github.event.inputs.release_version || '2.8.24' }}-build-${{ github.run_number }}
+          name: My Widgets v${{ github.event.inputs.release_version || '2.8.24' }}
+          body_path: CHANGELOG.md
+          files: MyWidgets.apk
+          fail_on_unmatched_files: true

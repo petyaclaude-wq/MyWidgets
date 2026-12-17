@@ -2396,7 +2396,7 @@ class MainActivity : Activity() {
      * A restore keeps the previous directories until the preferences commit is durable.
      * The transaction marker lets the next launch finish or roll back after process death.
      */
-    private fun recoverInterruptedRestore(forceRollbackTransactionId: String? = null) {
+    private fun recoverInterruptedRestore() {
         val root = restoreTransactionDir()
         if (!root.exists()) {
             getSharedPreferences("mw", MODE_PRIVATE).edit()
@@ -2408,16 +2408,13 @@ class MainActivity : Activity() {
             return
         }
 
-        val transactionId = try { File(root, "transaction_id").readText().trim() }
-            catch (_: Exception) { "" }
-        val committedId = getSharedPreferences("mw", MODE_PRIVATE)
-            .getString(RESTORE_TRANSACTION_KEY, null)
-        if (transactionId.isNotBlank() && transactionId == committedId &&
-            transactionId != forceRollbackTransactionId) {
-            // Keep the committed marker until the transaction directory has actually gone away.
+        val preferences = getSharedPreferences("mw", MODE_PRIVATE)
+        val committedId = preferences.getString(RESTORE_TRANSACTION_KEY, null)
+        if (!committedId.isNullOrBlank()) {
+            // The preference marker is committed atomically with restored settings.
+            // Do not depend on transaction_id: cleanup may have removed that file already.
             if (root.deleteRecursively()) {
-                getSharedPreferences("mw", MODE_PRIVATE).edit()
-                    .remove(RESTORE_TRANSACTION_KEY).commit()
+                preferences.edit().remove(RESTORE_TRANSACTION_KEY).commit()
             }
             return
         }
@@ -2483,12 +2480,42 @@ class MainActivity : Activity() {
                     if (!d.isFinite() || d % 1.0 != 0.0 || d < Int.MIN_VALUE || d > Int.MAX_VALUE) {
                         throw IllegalArgumentException("Недопустимое число в настройке: $key")
                     }
+                    val intValue = d.toInt()
+                    if (key == "ui_wallpaper_style" && intValue !in setOf(0, 1, 2, 4, 6, 7)) {
+                        throw IllegalArgumentException("Недопустимый вариант фона: $key")
+                    }
+                    val validRange = when {
+                        key == "ui_color_mode" -> -1..1
+                        key in setOf("ui_glass_on", "ui_glass_highlights", "ui_glass_reflections", "ui_glass_edge") ||
+                            key.startsWith("elem_shadow_") -> 0..1
+                        key in setOf("ui_glass", "ui_glass_transparency", "ui_ghost_transparency") -> 0..100
+                        key == "ui_glass_blur" -> 0..30
+                        key == "whum" -> 0..100
+                        key == "wwind" -> 0..1000
+                        key.startsWith("folder_icon_size_") -> 60..120
+                        key.startsWith("elem_bg_alpha_") -> 15..100
+                        key.startsWith("elem_text_scale_") -> 75..135
+                        key.startsWith("elem_radius_") -> 6..40
+                        key.startsWith("elem_border_width_") -> 0..6
+                        else -> null
+                    }
+                    if (validRange != null && intValue !in validRange) {
+                        throw IllegalArgumentException("Значение настройки вне допустимого диапазона: $key")
+                    }
+                    if (key == "idx" && intValue < 0) {
+                        throw IllegalArgumentException("Некорректный индекс фотографии в резервной копии")
+                    }
                 }
                 "long" -> {
                     val number = value as? Number ?: throw IllegalArgumentException("Повреждена настройка: $key")
-                    if (number.toString().toLongOrNull() == null) {
-                        throw IllegalArgumentException("Недопустимое число в настройке: $key")
+                    val longValue = number.toString().toLongOrNull()
+                        ?: throw IllegalArgumentException("Недопустимое число в настройке: $key")
+                    val validLong = when {
+                        key == "weather_updated_at" || key.startsWith("net_") -> longValue >= 0L
+                        key.startsWith("dd_") || key.startsWith("ds_") -> longValue in -365000L..365000L
+                        else -> true
                     }
+                    if (!validLong) throw IllegalArgumentException("Значение настройки вне допустимого диапазона: $key")
                 }
                 "float" -> {
                     val number = (value as? Number)?.toDouble()
