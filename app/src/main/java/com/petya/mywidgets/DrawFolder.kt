@@ -128,20 +128,28 @@ object DrawFolder {
         )
     }
 
-    fun draw(q: Q, v: Int) {
-        val baseRects = layout(v, q.w, q.h)
-        val legacyScale = if (q.id == 0) 100 else
-            Store.num(q.ctx, "folder_icon_size_${q.id}", 100).coerceIn(60, 120)
-        val largeScale = if (q.id == 0) 1f else
-            Store.num(q.ctx, "folder_icon_size_large_${q.id}", legacyScale).coerceIn(60, 120) / 100f
-        val smallScale = if (q.id == 0) 1f else
-            Store.num(q.ctx, "folder_icon_size_small_${q.id}", legacyScale).coerceIn(60, 120) / 100f
-        val rects = baseRects.mapIndexed { index, r ->
+    /** Точные прямоугольники иконок после применения сохранённых настроек размера. */
+    fun displayRects(ctx: android.content.Context, id: Int, v: Int, w: Float, h: Float): List<RectF> {
+        val baseRects = layout(v, w, h)
+        val legacyScale = if (id == 0) 100 else
+            Store.num(ctx, "folder_icon_size_${id}", 100).coerceIn(60, 120)
+        val largeScale = if (id == 0) 1f else
+            Store.num(ctx, "folder_icon_size_large_${id}", legacyScale).coerceIn(60, 120) / 100f
+        val smallScale = if (id == 0) 1f else
+            Store.num(ctx, "folder_icon_size_small_${id}", legacyScale).coerceIn(60, 120) / 100f
+        return baseRects.mapIndexed { index, r ->
             val scale = if (isLargeSlot(index, baseRects)) largeScale else smallScale
-            val w = r.width() * scale
-            val h = r.height() * scale
-            RectF(r.centerX() - w / 2f, r.centerY() - h / 2f, r.centerX() + w / 2f, r.centerY() + h / 2f)
+            val iconW = r.width() * scale
+            val iconH = r.height() * scale
+            RectF(
+                r.centerX() - iconW / 2f, r.centerY() - iconH / 2f,
+                r.centerX() + iconW / 2f, r.centerY() + iconH / 2f
+            )
         }
+    }
+
+    fun draw(q: Q, v: Int) {
+        val rects = displayRects(q.ctx, q.id, v, q.w, q.h)
         val c = q.c
         val fg = q.t.fg
         val m = q.m
