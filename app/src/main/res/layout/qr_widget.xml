@@ -3,15 +3,21 @@
     android:id="@+id/qr_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/qr_widget_bg"
-    android:clipToOutline="true"
+    android:clipToOutline="false"
     android:padding="0dp">
 
     <ImageView
+        android:id="@+id/qr_bg"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@null"
+        android:scaleType="fitXY" />
+
+    <ImageView
+        android:id="@+id/qr_icon"
         android:layout_width="48dp"
         android:layout_height="48dp"
         android:layout_gravity="center"
         android:contentDescription="QR-сканер"
-        android:scaleType="centerInside"
-        android:src="@drawable/ic_qr_widget" />
+        android:scaleType="centerInside" />
 </FrameLayout>

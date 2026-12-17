@@ -154,6 +154,8 @@
             android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.WALLPAPER_CHANGED" />
+                <action android:name="android.intent.action.UI_MODE_CHANGED" />
+                <action android:name="android.intent.action.CONFIGURATION_CHANGED" />
             </intent-filter>
         </receiver>
 

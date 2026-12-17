@@ -32,6 +32,7 @@ object WidgetUpdater {
         renderPhoto(ctx)
         renderFolders(ctx)
         renderLibrary(ctx)
+        QrWidget.render(ctx)
     }
 
     private fun openApp(ctx: Context, id: Int): PendingIntent {
@@ -90,7 +91,15 @@ object WidgetUpdater {
     private fun buildFolder(ctx: Context, mgr: AppWidgetManager, id: Int): RemoteViews {
         val rv = RemoteViews(ctx.packageName, R.layout.folder_widget)
         val (wdp, hdp) = sizeDp(ctx, mgr, id)
-        rv.setImageViewBitmap(R.id.bg, background(ctx, id, wdp, hdp, Store.DEF_FOLDER, false))
+        val systemFolderTheme = SystemThemeColors.theme(
+            ctx, Theme(Store.DEF_FOLDER, 0xFFFFFFFF.toInt(), 0xFFFFFFFF.toInt())
+        )
+        val defaultFolderBg = if (Store.has(ctx, "color_$id")) {
+            Store.colorOf(ctx, id, Store.DEF_FOLDER)
+        } else {
+            systemFolderTheme.bg
+        }
+        rv.setImageViewBitmap(R.id.bg, background(ctx, id, wdp, hdp, defaultFolderBg, false))
 
         val pm = ctx.packageManager
         val apps = Store.apps(ctx, id)
@@ -268,10 +277,15 @@ object WidgetUpdater {
             }
         }
         if (photoMode && !hasImage) {
+            val photoTheme = SystemThemeColors.theme(
+                ctx, Theme(0xFF172554.toInt(), 0xFFFFFFFF.toInt(), 0xFF6366F1.toInt())
+            )
             val p = Paint().apply {
                 shader = LinearGradient(
                     0f, 0f, wi.toFloat(), hi.toFloat(),
-                    0xFF3A4A6B.toInt(), 0xFF8E5BA8.toInt(), Shader.TileMode.CLAMP
+                    mixColor(photoTheme.bg, photoTheme.accent, 0.62f),
+                    mixColor(photoTheme.bg, photoTheme.accent, 0.86f),
+                    Shader.TileMode.CLAMP
                 )
             }
             c.drawPaint(p)
@@ -298,6 +312,16 @@ object WidgetUpdater {
         oc.drawBitmap(content, 0f, 0f, p)
         content.recycle()
         return out
+    }
+
+    private fun mixColor(from: Int, to: Int, amount: Float): Int {
+        val a = amount.coerceIn(0f, 1f)
+        val b = 1f - a
+        return android.graphics.Color.rgb(
+            (android.graphics.Color.red(from) * b + android.graphics.Color.red(to) * a).toInt(),
+            (android.graphics.Color.green(from) * b + android.graphics.Color.green(to) * a).toInt(),
+            (android.graphics.Color.blue(from) * b + android.graphics.Color.blue(to) * a).toInt()
+        )
     }
 
     // ---------------- Погода ----------------
