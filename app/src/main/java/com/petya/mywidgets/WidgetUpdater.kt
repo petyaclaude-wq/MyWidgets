@@ -227,30 +227,6 @@ object WidgetUpdater {
         bindFolderClicks(ctx, rv, id, apps, rects, pw, ph)
     }
 
-    /** Привязывает рассчитанные зоны к пакетам приложений. */
-    private fun bindFolderClicks(
-        ctx: Context, rv: RemoteViews, id: Int, apps: List<String>,
-        rects: List<RectF>, pw: Int, ph: Int
-    ) {
-        val owner = hitOwners(rects, pw, ph, apps.size)
-        val pm = ctx.packageManager
-        val intents = HashMap<Int, PendingIntent?>()
-        for (idx in owner.indices) {
-            val k = owner[idx]
-            if (k < 0) continue
-            val pi = intents.getOrPut(k) {
-                val launch = pm.getLaunchIntentForPackage(apps[k]) ?: return@getOrPut null
-                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                PendingIntent.getActivity(
-                    ctx, (id and 0x7FFF) * 64 + k, launch,
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                )
-            } ?: continue
-            val cellId = ctx.resources.getIdentifier("g$idx", "id", ctx.packageName)
-            if (cellId != 0) rv.setOnClickPendingIntent(cellId, pi)
-        }
-    }
-
     private fun bindApps(ctx: Context, rv: RemoteViews, id: Int, wdp: Int, hdp: Int) {
         val apps = Store.apps(ctx, id)
         if (apps.isEmpty()) return
