@@ -158,66 +158,65 @@ object WidgetUpdater {
     }
 
     /**
-     * Сетка 16×16 уменьшает погрешность зон нажатия.
-     * Обе папки используют те же координаты, что и отрисованные иконки.
+     * Hit targets use the exact scaled icon rectangles from DrawFolder.
+     * A grid cell is assigned only when its centre is inside an icon rectangle.
+     * This avoids expanding the target into empty neighbouring space.
      */
-    private const val FOLDER_HIT_GRID = 16
+    private const val FOLDER_HIT_GRID = 24
 
     private fun hitOwners(rects: List<RectF>, pw: Int, ph: Int, appCount: Int): IntArray {
         val n = FOLDER_HIT_GRID
         val owner = IntArray(n * n) { -1 }
         val cellW = pw.toFloat() / n
         val cellH = ph.toFloat() / n
-        val cellArea = cellW * cellH
 
         for (idx in owner.indices) {
-            val row = idx / n
             val col = idx % n
-            val left = col * cellW
-            val top = row * cellH
-            val right = left + cellW
-            val bottom = top + cellH
-            var bestApp = -1
-            var bestCoverage = 0.08f
+            val row = idx / n
+            val x = (col + 0.5f) * cellW
+            val y = (row + 0.5f) * cellH
 
+            // If icon rectangles overlap, the closest icon centre owns this cell.
+            var selected = -1
+            var nearest = Float.MAX_VALUE
             for (k in 0 until minOf(rects.size, appCount)) {
                 val r = rects[k]
-                val overlapW = (minOf(right, r.right) - maxOf(left, r.left)).coerceAtLeast(0f)
-                val overlapH = (minOf(bottom, r.bottom) - maxOf(top, r.top)).coerceAtLeast(0f)
-                val coverage = overlapW * overlapH / cellArea
-                if (coverage > bestCoverage) {
-                    bestCoverage = coverage
-                    bestApp = k
+                if (!r.contains(x, y)) continue
+                val dx = x - r.centerX()
+                val dy = y - r.centerY()
+                val distance = dx * dx + dy * dy
+                if (distance < nearest) {
+                    nearest = distance
+                    selected = k
                 }
             }
-            owner[idx] = bestApp
-        }
-
-        // Гарантируем отдельную точку нажатия в центре каждой иконки.
-        for (k in 0 until minOf(rects.size, appCount)) {
-            val r = rects[k]
-            val col = (r.centerX() / pw * n).toInt().coerceIn(0, n - 1)
-            val row = (r.centerY() / ph * n).toInt().coerceIn(0, n - 1)
-            val idx = row * n + col
-            val current = owner[idx]
-            if (current == -1) {
-                owner[idx] = k
-            } else if (current != k) {
-                val other = rects.getOrNull(current)
-                if (other == null) {
-                    owner[idx] = k
-                } else {
-                    val cellCenterX = (col + 0.5f) * cellW
-                    val cellCenterY = (row + 0.5f) * cellH
-                    val dx = r.centerX() - cellCenterX
-                    val dy = r.centerY() - cellCenterY
-                    val odx = other.centerX() - cellCenterX
-                    val ody = other.centerY() - cellCenterY
-                    if (dx * dx + dy * dy < odx * odx + ody * ody) owner[idx] = k
-                }
-            }
+            owner[idx] = selected
         }
         return owner
+    }
+
+    /** Привязывает рассчитанные зоны к пакетам приложений. */
+    private fun bindFolderClicks(
+        ctx: Context, rv: RemoteViews, id: Int, apps: List<String>,
+        rects: List<RectF>, pw: Int, ph: Int
+    ) {
+        val owner = hitOwners(rects, pw, ph, apps.size)
+        val pm = ctx.packageManager
+        val intents = HashMap<Int, PendingIntent?>()
+        for (idx in owner.indices) {
+            val k = owner[idx]
+            if (k < 0) continue
+            val pi = intents.getOrPut(k) {
+                val launch = pm.getLaunchIntentForPackage(apps[k]) ?: return@getOrPut null
+                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                PendingIntent.getActivity(
+                    ctx, (id and 0x7FFF) * 64 + k, launch,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+            } ?: continue
+            val cellId = ctx.resources.getIdentifier("g$idx", "id", ctx.packageName)
+            if (cellId != 0) rv.setOnClickPendingIntent(cellId, pi)
+        }
     }
 
     private fun bindFolder(ctx: Context, rv: RemoteViews, id: Int, variant: Int, wdp: Int, hdp: Int) {
