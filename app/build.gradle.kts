@@ -3,7 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-val appVersion = (project.findProperty("appVersion") as String?) ?: "2.8.26"
+val appVersion = (project.findProperty("appVersion") as String?) ?: "2.8.27"
 val signingKeyPath = providers.environmentVariable("KS_FILE").orNull
 val signingStorePassword = providers.environmentVariable("KS_PASSWORD").orNull
 val signingKeyPassword = providers.environmentVariable("KS_KEY_PASSWORD").orNull
@@ -45,8 +45,8 @@ android {
     buildTypes {
         release {
             signingConfig = if (signingReady) signingConfigs.getByName("release") else null
-            isMinifyEnabled = true
-            isShrinkResources = true
+            isMinifyEnabled = false
+            isShrinkResources = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
