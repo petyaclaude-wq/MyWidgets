@@ -98,19 +98,19 @@ class GlassSurfaceDrawable(
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = max(0.7f, borderWidth * (0.7f + amount * 0.8f))
         paint.strokeCap = Paint.Cap.ROUND
-        paint.color = Color.argb(scaledAlpha((20 + 92 * amount).toInt()), 255, 255, 255)
+        paint.color = Color.argb((20 + 92 * amount).toInt(), 255, 255, 255)
         canvas.drawLine(b.left + r * 0.55f, b.top + borderWidth, b.right - r * 0.55f, b.top + borderWidth, paint)
 
         // Внешняя кромка и слабая внутренняя грань создают ощущение толщины стекла.
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = max(0.8f, borderWidth * (0.9f + amount))
-        paint.color = Color.argb(scaledAlpha((45 + 155 * amount).toInt()), 255, 255, 255)
+        paint.color = Color.argb((45 + 155 * amount).toInt(), 255, 255, 255)
         canvas.drawRoundRect(b, r, r, paint)
         val inset = max(1f, borderWidth * 1.8f)
         val inner = RectF(b.left + inset, b.top + inset, b.right - inset, b.bottom - inset)
         if (inner.width() > 0f && inner.height() > 0f) {
             paint.strokeWidth = max(0.5f, borderWidth * 0.45f)
-            paint.color = Color.argb(scaledAlpha((12 + 48 * amount).toInt()), 255, 255, 255)
+            paint.color = Color.argb((12 + 48 * amount).toInt(), 255, 255, 255)
             canvas.drawRoundRect(inner, max(0f, r - inset), max(0f, r - inset), paint)
         }
         }

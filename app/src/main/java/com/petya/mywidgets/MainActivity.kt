@@ -278,7 +278,7 @@ class MainActivity : Activity() {
         val isGhost = fill == 0x00000000
         // Прозрачность регулируется у всех кнопок с изначально прозрачной/полупрозрачной заливкой.
         val adjustable = isGhost || Color.alpha(fill) < 255
-        val baseFill = if (isGhost) BG else fill
+        val baseFill = if (isGhost) TONE else fill
         val baseFillAlpha = if (isGhost) 1f else Color.alpha(fill) / 255f
         val visibility = if (adjustable) 1f - ghostTransparency / 100f else 1f
         val surfaceAlpha = (baseFillAlpha * visibility).coerceIn(0f, 1f)
@@ -287,9 +287,10 @@ class MainActivity : Activity() {
         val t = if (glassOn) glassPct / 100f else 0f
         val glassTintAlpha = if (glassOn) (0.92f - 0.50f * t) else 1f
         val f = alphaOf(effectiveFill, surfaceAlpha * glassTintAlpha)
+        // Прозрачность меняет заливку, но не контур: на 100% остаётся аккуратная
+        // контурная кнопка, а не надпись без границ.
         val st = if (stroke == 0) 0 else {
-            val color = if (glassOn) alphaOf(0xFFFFFFFF.toInt(), 0.30f + 0.50f * t) else stroke
-            if (adjustable) alphaOf(color, surfaceAlpha) else color
+            if (glassOn) alphaOf(0xFFFFFFFF.toInt(), 0.30f + 0.50f * t) else stroke
         }
         val buttonSurface: Drawable = if (glassOn) {
             GlassSurfaceDrawable(
@@ -299,13 +300,12 @@ class MainActivity : Activity() {
                 overallAlpha = if (adjustable) surfaceAlpha else 1f
             )
         } else shape(f, radius, st)
-        val rippleAlpha = if (adjustable) surfaceAlpha else 1f
-        val rippleColor = Color.argb((0x22 * rippleAlpha).toInt(), 0, 0, 0)
-        b.background = RippleDrawable(ColorStateList.valueOf(rippleColor), buttonSurface, null)
+        b.background = RippleDrawable(ColorStateList.valueOf(0x22000000), buttonSurface, null)
+        val textSurface = if (isGhost) BG else baseFill
         val textLuminance = (
-            0.2126f * Color.red(baseFill) +
-            0.7152f * Color.green(baseFill) +
-            0.0722f * Color.blue(baseFill)
+            0.2126f * Color.red(textSurface) +
+            0.7152f * Color.green(textSurface) +
+            0.0722f * Color.blue(textSurface)
         ) / 255f
         b.setTextColor(if (textLuminance < 0.48f) 0xFFF9FAFB.toInt() else 0xFF1F2937.toInt())
         b.isAllCaps = false
@@ -663,7 +663,7 @@ class MainActivity : Activity() {
         p.addView(ghostTransparencyLabel)
         p.addView(ghostTransparencySeek)
         p.addView(TextView(this).apply {
-            text = "0% — заливка видна полностью. 100% — заливка и контур скрыты, подпись остаётся."
+            text = "0% — заливка видна полностью. 100% — заливка скрыта, одинаковый контур остаётся."
             textSize = 11f
             setTextColor(SUB)
             setPadding(dp(4), 0, dp(4), dp(4))
