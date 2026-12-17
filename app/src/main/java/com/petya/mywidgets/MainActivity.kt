@@ -1915,11 +1915,23 @@ class MainActivity : Activity() {
             providerName == FolderWidget::class.java.name ||
             providerName == LibraryWidgetFolder24::class.java.name
         val iconSizeKey = "folder_icon_size_$id"
-        var iconSizePercent = (((Store.num(this, iconSizeKey, 100).coerceIn(60, 120) + 2) / 5) * 5).coerceIn(60, 120)
-        Store.setNum(this, iconSizeKey, iconSizePercent)
-        val smallestSlot = slotRects.minOfOrNull { it.width() } ?: 0f
-        fun isLargeSlot(index: Int): Boolean =
-            (slotRects.getOrNull(index)?.width() ?: 0f) > smallestSlot * 1.20f
+        val largeSizeKey = "folder_icon_size_large_$id"
+        val smallSizeKey = "folder_icon_size_small_$id"
+        fun snapIconSize(value: Int): Int =
+            (((value.coerceIn(60, 120) + 2) / 5) * 5).coerceIn(60, 120)
+
+        // Existing folders keep their previous size: the old single value seeds
+        // both new controls once, then large and small sizes can be tuned separately.
+        val legacySize = snapIconSize(Store.num(this, iconSizeKey, 100))
+        if (!Store.has(this, largeSizeKey)) Store.setNum(this, largeSizeKey, legacySize)
+        if (!Store.has(this, smallSizeKey)) Store.setNum(this, smallSizeKey, legacySize)
+        var largeIconSize = snapIconSize(Store.num(this, largeSizeKey, legacySize))
+        var smallIconSize = snapIconSize(Store.num(this, smallSizeKey, legacySize))
+        var allIconSize = snapIconSize((largeIconSize + smallIconSize + 1) / 2)
+        Store.setNum(this, largeSizeKey, largeIconSize)
+        Store.setNum(this, smallSizeKey, smallIconSize)
+        fun isLargeSlot(index: Int): Boolean = DrawFolder.isLargeSlot(index, slotRects)
+        val hasLargeSlots = slotRects.indices.any { isLargeSlot(it) }
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(8), dp(12), dp(8))
@@ -1939,28 +1951,74 @@ class MainActivity : Activity() {
         fun redraw() {
             box.removeAllViews()
             if (isFolderWidget) {
-                val sizeLabel = TextView(this).apply {
-                    text = "Размер иконок: ${iconSizePercent}%"
-                    textSize = 13f
+                val controls = if (hasLargeSlots) {
+                    listOf("Все иконки" to allIconSize, "Большие иконки" to largeIconSize,
+                        "Маленькие иконки" to smallIconSize)
+                } else {
+                    listOf("Все иконки" to allIconSize)
                 }
-                val sizeSeek = SeekBar(this).apply {
-                    max = 12
-                    progress = (iconSizePercent - 60) / 5
-                    setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                val labels = controls.map { (name, _) ->
+                    TextView(this).apply { textSize = 13f }
+                }
+                val seeks = controls.map { (_, value) ->
+                    SeekBar(this).apply {
+                        max = 12
+                        progress = (value - 60) / 5
+                    }
+                }
+
+                fun refreshSizeControls() {
+                    allIconSize = snapIconSize((largeIconSize + smallIconSize + 1) / 2)
+                    val values = if (hasLargeSlots) {
+                        listOf(allIconSize, largeIconSize, smallIconSize)
+                    } else {
+                        listOf(allIconSize)
+                    }
+                    for (index in values.indices) {
+                        labels[index].text = "${controls[index].first}: ${values[index]}%"
+                        seeks[index].progress = (values[index] - 60) / 5
+                    }
+                }
+
+                for (index in seeks.indices) {
+                    seeks[index].setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                         override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
                             if (!fromUser) return
-                            iconSizePercent = (60 + progress * 5).coerceIn(60, 120)
-                            Store.setNum(this@MainActivity, iconSizeKey, iconSizePercent)
-                            sizeLabel.text = "Размер иконок: ${iconSizePercent}%"
+                            val value = (60 + progress * 5).coerceIn(60, 120)
+                            when {
+                                index == 0 -> {
+                                    largeIconSize = value
+                                    smallIconSize = value
+                                }
+                                controls[index].first == "Большие иконки" -> largeIconSize = value
+                                else -> smallIconSize = value
+                            }
+                            Store.setNum(this@MainActivity, largeSizeKey, largeIconSize)
+                            Store.setNum(this@MainActivity, smallSizeKey, smallIconSize)
+                            Store.setNum(this@MainActivity, iconSizeKey, allIconSize)
+                            refreshSizeControls()
                         }
+
                         override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
                         override fun onStopTrackingTouch(seekBar: SeekBar?) {
                             WidgetUpdater.render(this@MainActivity)
                         }
                     })
                 }
-                box.addView(sizeLabel)
-                box.addView(sizeSeek)
+
+                refreshSizeControls()
+                for (index in controls.indices) {
+                    box.addView(labels[index])
+                    box.addView(seeks[index])
+                }
+                if (hasLargeSlots) {
+                    box.addView(TextView(this).apply {
+                        text = "«Все иконки» задаёт один размер обеим группам. Два других ползунка меняют группы независимо."
+                        textSize = 11f
+                        setTextColor(SUB)
+                        setPadding(0, 0, 0, dp(6))
+                    })
+                }
             }
             box.addView(TextView(this).apply {
                 text = "Занято ${sel.size} из $maxApps. Порядок как в виджете."

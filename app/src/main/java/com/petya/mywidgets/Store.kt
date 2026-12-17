@@ -137,7 +137,7 @@ object Store {
         fun targetKey(key: String): String? {
             val prefixes = listOf(
                 "lt_", "lv_", "note_", "todo_", "done_", "tally_", "dd_", "dt_", "ds_",
-                "color_", "apps_", "folder_icon_size_"
+                "color_", "apps_", "folder_icon_size_large_", "folder_icon_size_small_", "folder_icon_size_"
             )
             val prefix = prefixes.firstOrNull { key.startsWith(it) }
             if (prefix != null) {
@@ -189,7 +189,10 @@ object Store {
         p(c).edit().remove("lt_$id").remove("lv_$id").apply()
         p(c).edit().remove("note_$id").remove("todo_$id").remove("done_$id")
             .remove("tally_$id").remove("dd_$id").remove("dt_$id").remove("ds_$id").apply()
-        p(c).edit().remove("color_$id").remove("apps_$id").remove("folder_icon_size_$id").apply()
+        p(c).edit().remove("color_$id").remove("apps_$id")
+            .remove("folder_icon_size_$id")
+            .remove("folder_icon_size_large_$id")
+            .remove("folder_icon_size_small_$id").apply()
         bgFile(c, id).delete()
     }
 }

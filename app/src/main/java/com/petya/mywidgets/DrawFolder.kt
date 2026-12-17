@@ -22,6 +22,12 @@ object DrawFolder {
         return out
     }
 
+    /** Крупные места определяются тем же порогом, что и подпись в редакторе папки. */
+    fun isLargeSlot(index: Int, rects: List<RectF>): Boolean {
+        val smallest = rects.minOfOrNull { it.width() } ?: return false
+        return (rects.getOrNull(index)?.width() ?: 0f) > smallest * 1.20f
+    }
+
     /** Места иконок в пикселях. Порядок = порядок выбранных приложений. */
     fun layout(v: Int, w: Float, h: Float): List<RectF> {
         val m = min(w, h)
@@ -105,10 +111,33 @@ object DrawFolder {
         }
     }
 
+    private fun drawIconFrame(q: Q, rect: RectF) {
+        val side = min(rect.width(), rect.height())
+        if (side <= 0f) return
+
+        // Neutral, low-opacity frame separates monochrome/system-tinted glyphs
+        // from a similarly coloured folder background without hiding the icon.
+        val frameTone = if (lum(q.t.bg) >= 0.48f) 0xFF263244.toInt() else 0xFFF8FAFC.toInt()
+        val inset = -side * 0.025f
+        val frame = RectF(rect).apply { inset(inset, inset) }
+        val radius = side * 0.24f
+        q.c.drawRoundRect(frame, radius, radius, fillP(alphaOf(frameTone, 0.07f)))
+        q.c.drawRoundRect(
+            frame, radius, radius,
+            strokeP(alphaOf(frameTone, 0.42f), (side * 0.018f).coerceAtLeast(1f))
+        )
+    }
+
     fun draw(q: Q, v: Int) {
-        val scale = if (q.id == 0) 1f else
-            Store.num(q.ctx, "folder_icon_size_${q.id}", 100).coerceIn(60, 120) / 100f
-        val rects = layout(v, q.w, q.h).map { r ->
+        val baseRects = layout(v, q.w, q.h)
+        val legacyScale = if (q.id == 0) 100 else
+            Store.num(q.ctx, "folder_icon_size_${q.id}", 100).coerceIn(60, 120)
+        val largeScale = if (q.id == 0) 1f else
+            Store.num(q.ctx, "folder_icon_size_large_${q.id}", legacyScale).coerceIn(60, 120) / 100f
+        val smallScale = if (q.id == 0) 1f else
+            Store.num(q.ctx, "folder_icon_size_small_${q.id}", legacyScale).coerceIn(60, 120) / 100f
+        val rects = baseRects.mapIndexed { index, r ->
+            val scale = if (isLargeSlot(index, baseRects)) largeScale else smallScale
             val w = r.width() * scale
             val h = r.height() * scale
             RectF(r.centerX() - w / 2f, r.centerY() - h / 2f, r.centerX() + w / 2f, r.centerY() + h / 2f)
@@ -141,9 +170,10 @@ object DrawFolder {
             var drawn = false
             if (pkg != null) {
                 try {
-                    val d = SystemThemeColors.appIcon(q.ctx, pkg)
+                    val icon = SystemThemeColors.appIcon(q.ctx, pkg)
                         ?: throw IllegalStateException("Application icon is unavailable")
-                    d.drawFitted(c, r)
+                    drawIconFrame(q, r)
+                    icon.drawFitted(c, r)
                     drawn = true
                 } catch (_: Exception) {
                 }
