@@ -2396,7 +2396,7 @@ class MainActivity : Activity() {
      * A restore keeps the previous directories until the preferences commit is durable.
      * The transaction marker lets the next launch finish or roll back after process death.
      */
-    private fun recoverInterruptedRestore() {
+    private fun recoverInterruptedRestore(forceRollbackTransactionId: String? = null) {
         val root = restoreTransactionDir()
         if (!root.exists()) {
             getSharedPreferences("mw", MODE_PRIVATE).edit()
@@ -2412,10 +2412,13 @@ class MainActivity : Activity() {
             catch (_: Exception) { "" }
         val committedId = getSharedPreferences("mw", MODE_PRIVATE)
             .getString(RESTORE_TRANSACTION_KEY, null)
-        if (transactionId.isNotBlank() && transactionId == committedId) {
-            root.deleteRecursively()
-            getSharedPreferences("mw", MODE_PRIVATE).edit()
-                .remove(RESTORE_TRANSACTION_KEY).commit()
+        if (transactionId.isNotBlank() && transactionId == committedId &&
+            transactionId != forceRollbackTransactionId) {
+            // Keep the committed marker until the transaction directory has actually gone away.
+            if (root.deleteRecursively()) {
+                getSharedPreferences("mw", MODE_PRIVATE).edit()
+                    .remove(RESTORE_TRANSACTION_KEY).commit()
+            }
             return
         }
 
@@ -2538,6 +2541,16 @@ class MainActivity : Activity() {
             bounds.outWidth > 12000 || bounds.outHeight > 12000 || pixels > 16_000_000L) {
             throw IllegalArgumentException("Некорректное или слишком большое изображение: $relativeName")
         }
+        // Decode a small sample too: bounds-only parsing does not catch a truncated image body.
+        var sampleSize = 1
+        while (max(bounds.outWidth, bounds.outHeight) / sampleSize > 256) sampleSize *= 2
+        val sample = BitmapFactory.Options().apply {
+            inSampleSize = sampleSize
+            inPreferredConfig = Bitmap.Config.RGB_565
+        }
+        val decoded = BitmapFactory.decodeFile(file.absolutePath, sample)
+            ?: throw IllegalArgumentException("Изображение повреждено: $relativeName")
+        decoded.recycle()
     }
 
     private fun readBackup(input: java.io.InputStream): BackupRestoreStats {
@@ -2569,7 +2582,7 @@ class MainActivity : Activity() {
                         parts[0] in listOf("photos", "bg", "theme") &&
                         parts[1].isNotBlank() && parts[1] != "." && parts[1] != ".." &&
                         !parts[1].startsWith(".") &&
-                        parts[1].all { it.isLetterOrDigit() || it == '_' || it == '-' || it == '.' } &&
+                        parts[1].all { it.isLetterOrDigit() || it == '_' || it == '-' || it == '.' || it == ' ' } &&
                         parts[1].length <= 120 &&
                         parts[1].substringAfterLast('.', "").lowercase() in setOf("jpg", "jpeg", "png", "webp")
                     if (!isPreferences && !isManifest && !isAsset) {
@@ -2719,8 +2732,9 @@ class MainActivity : Activity() {
             if (!editor.commit()) throw IllegalStateException("Android не сохранил восстановленные настройки")
 
             // The committed marker makes recovery finalize rather than roll back if cleanup is interrupted.
-            transactionRoot.deleteRecursively()
-            getSharedPreferences("mw", MODE_PRIVATE).edit().remove(RESTORE_TRANSACTION_KEY).commit()
+            if (transactionRoot.deleteRecursively()) {
+                getSharedPreferences("mw", MODE_PRIVATE).edit().remove(RESTORE_TRANSACTION_KEY).commit()
+            }
             return BackupRestoreStats(settingsCount, assetCount, idPlan.pending.values.sumOf { it.size })
         } catch (e: Exception) {
             try { recoverInterruptedRestore() } catch (rollback: Exception) {
