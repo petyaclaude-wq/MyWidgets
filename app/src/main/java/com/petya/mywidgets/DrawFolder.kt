@@ -142,8 +142,7 @@ object DrawFolder {
             if (pkg != null) {
                 try {
                     val d = pm.getApplicationIcon(pkg)
-                    d.setBounds(r.left.toInt(), r.top.toInt(), r.right.toInt(), r.bottom.toInt())
-                    d.draw(c)
+                    d.drawFitted(c, r)
                     drawn = true
                 } catch (_: Exception) {
                 }

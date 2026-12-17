@@ -3,8 +3,11 @@ package com.petya.mywidgets
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Rect
+import android.graphics.drawable.Drawable
 import android.graphics.Paint
 import android.graphics.PointF
 import android.graphics.PorterDuff
@@ -83,6 +86,45 @@ fun Canvas.txt(s: String, x: Float, y: Float, p: Paint, requestedMaxWidth: Float
 fun Canvas.rrect(l: Float, t: Float, r: Float, b: Float, rad: Float, p: Paint) {
     drawRoundRect(RectF(l, t, r, b), rad, rad, p)
 }
+
+/**
+ * Draws an application icon inside a square/cell without stretching its original
+ * intrinsic aspect ratio. Some legacy app icons are rectangular; assigning the
+ * full square bounds directly makes those icons look unnaturally thin or wide.
+ */
+fun Drawable.drawFitted(canvas: Canvas, target: RectF) {
+    if (target.width() <= 0f || target.height() <= 0f) return
+
+    val sourceW = intrinsicWidth.toFloat().takeIf { it > 0f } ?: target.width()
+    val sourceH = intrinsicHeight.toFloat().takeIf { it > 0f } ?: target.height()
+    val scale = min(target.width() / sourceW, target.height() / sourceH)
+    val drawW = sourceW * scale
+    val drawH = sourceH * scale
+    val left = target.centerX() - drawW / 2f
+    val top = target.centerY() - drawH / 2f
+    val oldBounds = Rect(bounds)
+
+    try {
+        setBounds(
+            left.toInt(),
+            top.toInt(),
+            (left + drawW).toInt().coerceAtLeast(left.toInt() + 1),
+            (top + drawH).toInt().coerceAtLeast(top.toInt() + 1)
+        )
+        draw(canvas)
+    } finally {
+        bounds = oldBounds
+    }
+}
+
+/** Square transparent icon bitmap with the original icon centered and undistorted. */
+fun Drawable.toFitBitmap(size: Int): Bitmap {
+    val safeSize = size.coerceAtLeast(1)
+    val bitmap = Bitmap.createBitmap(safeSize, safeSize, Bitmap.Config.ARGB_8888)
+    drawFitted(Canvas(bitmap), RectF(0f, 0f, safeSize.toFloat(), safeSize.toFloat()))
+    return bitmap
+}
+
 
 fun alphaOf(color: Int, a: Float): Int =
     (color and 0x00FFFFFF) or ((a.coerceIn(0f, 1f) * 255f).toInt() shl 24)

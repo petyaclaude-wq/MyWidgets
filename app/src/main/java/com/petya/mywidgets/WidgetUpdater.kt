@@ -18,7 +18,6 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.view.View
 import android.widget.RemoteViews
-import androidx.core.graphics.drawable.toBitmap
 import org.json.JSONObject
 
 object WidgetUpdater {
@@ -100,7 +99,7 @@ object WidgetUpdater {
             val pkg = apps.getOrNull(k)
             val intent = if (pkg == null) null else pm.getLaunchIntentForPackage(pkg)
             val icon = if (pkg == null) null else try {
-                pm.getApplicationIcon(pkg).toBitmap(96, 96)
+                pm.getApplicationIcon(pkg).toFitBitmap(96)
             } catch (_: Exception) {
                 null
             }
