@@ -2396,7 +2396,7 @@ class MainActivity : Activity() {
      * A restore keeps the previous directories until the preferences commit is durable.
      * The transaction marker lets the next launch finish or roll back after process death.
      */
-    private fun recoverInterruptedRestore() {
+    private fun recoverInterruptedRestore(forceRollbackTransactionId: String? = null) {
         val root = restoreTransactionDir()
         if (!root.exists()) {
             getSharedPreferences("mw", MODE_PRIVATE).edit()
@@ -2410,7 +2410,7 @@ class MainActivity : Activity() {
 
         val preferences = getSharedPreferences("mw", MODE_PRIVATE)
         val committedId = preferences.getString(RESTORE_TRANSACTION_KEY, null)
-        if (!committedId.isNullOrBlank()) {
+        if (!committedId.isNullOrBlank() && committedId != forceRollbackTransactionId) {
             // The preference marker is committed atomically with restored settings.
             // Do not depend on transaction_id: cleanup may have removed that file already.
             if (root.deleteRecursively()) {
@@ -2434,9 +2434,72 @@ class MainActivity : Activity() {
             }
             // If the old directory existed but was not moved yet, leave it untouched.
         }
-        root.deleteRecursively()
-        getSharedPreferences("mw", MODE_PRIVATE).edit()
-            .remove(RESTORE_TRANSACTION_KEY).commit()
+        restoreOldPreferencesSnapshot(root)
+        if (root.deleteRecursively()) {
+            preferences.edit().remove(RESTORE_TRANSACTION_KEY).commit()
+        }
+    }
+
+    private fun writeOldPreferencesSnapshot(root: File) {
+        val json = JSONObject()
+        for ((key, value) in getSharedPreferences("mw", MODE_PRIVATE).all) {
+            val item = JSONObject()
+            when (value) {
+                is Boolean -> { item.put("type", "boolean"); item.put("value", value) }
+                is Int -> { item.put("type", "int"); item.put("value", value) }
+                is Long -> { item.put("type", "long"); item.put("value", value) }
+                is Float -> { item.put("type", "float"); item.put("value", value.toDouble()) }
+                is String -> { item.put("type", "string"); item.put("value", value) }
+                is Set<*> -> {
+                    item.put("type", "strings")
+                    val values = JSONArray()
+                    value.filterIsInstance<String>().forEach { values.put(it) }
+                    item.put("value", values)
+                }
+                else -> continue
+            }
+            json.put(key, item)
+        }
+        val bytes = json.toString().toByteArray(Charsets.UTF_8)
+        if (bytes.size > MAX_BACKUP_PREFS_BYTES) {
+            throw IllegalStateException("Текущие настройки слишком велики для безопасного восстановления")
+        }
+        val file = File(root, "old_preferences.json")
+        java.io.FileOutputStream(file).use { output ->
+            output.write(bytes)
+            output.fd.sync()
+        }
+    }
+
+    private fun restoreOldPreferencesSnapshot(root: File) {
+        val snapshot = File(root, "old_preferences.json")
+        if (!snapshot.isFile) return // Compatibility with a transaction created by an older build.
+        if (snapshot.length() > MAX_BACKUP_PREFS_BYTES) {
+            throw IllegalStateException("Повреждён снимок прежних настроек")
+        }
+        val saved = try { JSONObject(snapshot.readText(Charsets.UTF_8)) }
+            catch (_: Exception) { throw IllegalStateException("Не удалось прочитать прежние настройки") }
+        val editor = getSharedPreferences("mw", MODE_PRIVATE).edit().clear()
+        val keys = saved.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            val item = saved.getJSONObject(key)
+            when (item.getString("type")) {
+                "boolean" -> editor.putBoolean(key, item.getBoolean("value"))
+                "int" -> editor.putInt(key, item.getInt("value"))
+                "long" -> editor.putLong(key, item.getLong("value"))
+                "float" -> editor.putFloat(key, item.getDouble("value").toFloat())
+                "string" -> editor.putString(key, item.getString("value"))
+                "strings" -> {
+                    val values = item.getJSONArray("value")
+                    editor.putStringSet(key, (0 until values.length()).map { values.getString(it) }.toSet())
+                }
+                else -> throw IllegalStateException("Неизвестный тип в снимке прежних настроек")
+            }
+        }
+        if (!editor.commit()) {
+            throw IllegalStateException("Не удалось вернуть прежние настройки")
+        }
     }
 
     private fun cleanupStaleUpdateApk() {
@@ -2583,6 +2646,7 @@ class MainActivity : Activity() {
     private fun readBackup(input: java.io.InputStream): BackupRestoreStats {
         recoverInterruptedRestore()
         val transactionRoot = restoreTransactionDir()
+        var preferencesCommitted = false
         if (transactionRoot.exists()) transactionRoot.deleteRecursively()
         val extractedRoot = File(transactionRoot, "extracted").apply { mkdirs() }
         val entries = LinkedHashMap<String, File>()
@@ -2711,7 +2775,13 @@ class MainActivity : Activity() {
                     File(transactionRoot, "had_$folder").createNewFile()
                 }
             }
-            File(transactionRoot, "ready").writeText("1")
+            // Persist an internal snapshot before marking the transaction ready.
+            // It is used only when SharedPreferences.commit() reports a disk-write failure.
+            writeOldPreferencesSnapshot(transactionRoot)
+            java.io.FileOutputStream(File(transactionRoot, "ready")).use { marker ->
+                marker.write('1'.code)
+                marker.fd.sync()
+            }
 
             for (folder in listOf("photos", "bg", "theme")) {
                 val current = File(filesDir, folder)
@@ -2757,6 +2827,7 @@ class MainActivity : Activity() {
             }
             editor.putString(RESTORE_TRANSACTION_KEY, transactionId)
             if (!editor.commit()) throw IllegalStateException("Android не сохранил восстановленные настройки")
+            preferencesCommitted = true
 
             // The committed marker makes recovery finalize rather than roll back if cleanup is interrupted.
             if (transactionRoot.deleteRecursively()) {
@@ -2764,7 +2835,12 @@ class MainActivity : Activity() {
             }
             return BackupRestoreStats(settingsCount, assetCount, idPlan.pending.values.sumOf { it.size })
         } catch (e: Exception) {
-            try { recoverInterruptedRestore() } catch (rollback: Exception) {
+            try {
+                recoverInterruptedRestore(
+                    forceRollbackTransactionId = if (preferencesCommitted) null else
+                        try { File(transactionRoot, "transaction_id").readText().trim() } catch (_: Exception) { null }
+                )
+            } catch (rollback: Exception) {
                 throw IllegalStateException(
                     "Восстановление прервано, автоматический откат не завершился: ${rollback.message}",
                     e
