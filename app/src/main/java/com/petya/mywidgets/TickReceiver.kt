@@ -7,6 +7,10 @@ import android.content.Intent
 /** Минутный тик обновляет часы/батарею; погода запрашивается не чаще одного раза в 30 минут. */
 class TickReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == Intent.ACTION_WALLPAPER_CHANGED) {
+            WidgetUpdater.render(context)
+            return
+        }
         WidgetUpdater.renderLibrary(context, true)
         if (!Store.weatherUpdateDue(context) || Store.lat(context) == null || Store.lon(context) == null) return
 

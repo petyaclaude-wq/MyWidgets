@@ -243,6 +243,8 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        // Re-read the device palette when returning from Android theme settings.
+        WidgetUpdater.render(this)
         refreshStatus()
         rebuildList()
     }

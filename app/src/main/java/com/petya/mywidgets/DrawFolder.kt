@@ -141,7 +141,8 @@ object DrawFolder {
             var drawn = false
             if (pkg != null) {
                 try {
-                    val d = pm.getApplicationIcon(pkg)
+                    val d = SystemThemeColors.appIcon(q.ctx, pkg)
+                        ?: throw IllegalStateException("Application icon is unavailable")
                     d.drawFitted(c, r)
                     drawn = true
                 } catch (_: Exception) {

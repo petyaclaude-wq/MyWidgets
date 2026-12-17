@@ -99,7 +99,7 @@ object WidgetUpdater {
             val pkg = apps.getOrNull(k)
             val intent = if (pkg == null) null else pm.getLaunchIntentForPackage(pkg)
             val icon = if (pkg == null) null else try {
-                pm.getApplicationIcon(pkg).toFitBitmap(96)
+                SystemThemeColors.appIconBitmap(ctx, pkg, 96)
             } catch (_: Exception) {
                 null
             }

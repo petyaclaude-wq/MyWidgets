@@ -15,7 +15,8 @@ object LibRender {
 
     fun theme(ctx: Context, id: Int, type: Int, v: Int): Theme {
         val base = Library.theme(type, v)
-        if (id == 0) return base
+        val systemAccent = SystemThemeColors.accent(ctx, base.accent)
+        if (id == 0) return Theme(base.bg, base.fg, systemAccent)
         val globalBg = Store.colorOf(ctx, id, base.bg)
         val bg = Store.num(ctx, "elem_bg_color_$id", globalBg)
         val hasCustomBg = Store.has(ctx, "elem_bg_color_$id") || Store.has(ctx, "color_$id")
@@ -23,7 +24,7 @@ object LibRender {
         val contrastFg = if (!solid || lum(bg) >= 0.5f) 0xFF1F2937.toInt() else 0xFFFFFFFF.toInt()
         val defaultFg = if (hasCustomBg) contrastFg else base.fg
         val fg = Store.num(ctx, "elem_text_color_$id", defaultFg)
-        val accent = Store.num(ctx, "elem_icon_color_$id", base.accent)
+        val accent = Store.num(ctx, "elem_icon_color_$id", systemAccent)
         val opacity = Store.num(ctx, "elem_bg_alpha_$id", 100).coerceIn(15, 100) / 100f
         return Theme(alphaOf(bg, opacity), fg, accent)
     }

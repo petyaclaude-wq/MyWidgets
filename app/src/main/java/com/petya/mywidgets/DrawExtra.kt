@@ -59,7 +59,8 @@ object DrawExtra {
             val pkg = apps.getOrNull(i)
             var done = false
             if (pkg != null) try {
-                val d = q.ctx.packageManager.getApplicationIcon(pkg)
+                val d = SystemThemeColors.appIcon(q.ctx, pkg)
+                    ?: throw IllegalStateException("Application icon is unavailable")
                 d.setBounds(r.left.toInt(), r.top.toInt(), r.right.toInt(), r.bottom.toInt())
                 d.draw(q.c); done = true
             } catch (_: Exception) { }
