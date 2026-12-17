@@ -8,7 +8,7 @@ import android.content.Intent
 class TickReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == Intent.ACTION_WALLPAPER_CHANGED ||
-            intent.action == Intent.ACTION_UI_MODE_CHANGED ||
+            intent.action == "android.intent.action.UI_MODE_CHANGED" ||
             intent.action == Intent.ACTION_CONFIGURATION_CHANGED) {
             WidgetUpdater.render(context)
             return
